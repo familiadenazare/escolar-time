@@ -19,6 +19,8 @@ export type EditableSchedule = {
   name: string
   is_baseline: boolean
   baseline_weight: number
+  /** Ano letivo do horário (nulo só em registros muito antigos). */
+  academic_year: number | null
   config_snapshot: { baselineScheduleId?: string | null; [k: string]: unknown } | null
 }
 
@@ -34,7 +36,7 @@ export async function loadEditableSchedule(
   const { user } = auth
 
   const schedule = await db.one<EditableSchedule & { status: string | null; deleted_at: string | null }>(
-    `SELECT id, name, status, is_baseline, baseline_weight, config_snapshot, deleted_at
+    `SELECT id, name, status, is_baseline, baseline_weight, academic_year, config_snapshot, deleted_at
        FROM generated_schedules WHERE id = $1 AND tenant_id = $2`,
     [id, user.tenant_id],
   )

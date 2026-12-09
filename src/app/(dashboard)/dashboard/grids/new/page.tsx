@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { getEditorProfile } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { GridForm } from '@/components/grids/grid-form'
+import { getSelectedYear } from '@/lib/academic-year'
 
 async function loadVigencias(tenantId: string) {
   const rows = await db.query<{ vigencia: string }>(
@@ -20,13 +21,14 @@ export default async function NewGridPage({ searchParams }: NewGridPageProps) {
   if (!editor) redirect('/dashboard/grids')
 
   const { vigencia } = await searchParams
+  const { year } = await getSelectedYear(editor.tenant_id)
   const [classGroups, vigencias] = await Promise.all([
     db.query<{ id: string; name: string; school_units: { id: string; name: string } }>(
       `SELECT cg.id, cg.name, json_build_object('id', su.id, 'name', su.name) AS school_units
          FROM class_groups cg JOIN school_units su ON su.id = cg.school_unit_id
-        WHERE cg.tenant_id = $1 AND cg.active
+        WHERE cg.tenant_id = $1 AND cg.active AND cg.year = $2
         ORDER BY cg.name`,
-      [editor.tenant_id],
+      [editor.tenant_id, year],
     ),
     loadVigencias(editor.tenant_id),
   ])
@@ -34,7 +36,7 @@ export default async function NewGridPage({ searchParams }: NewGridPageProps) {
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Nova Grade Horária</h1>
+        <h1 className="page-title">Nova Grade Horária</h1>
         <p className="text-slate text-sm mt-1">
           Configure os horários de aulas e intervalos para cada dia da semana.
         </p>

@@ -58,7 +58,7 @@ export default async function ScheduleDetailPage({ params }: Props) {
     return (
       <div className="max-w-2xl mx-auto space-y-6">
         <div>
-          <h1 className="text-2xl font-bold text-navy">{schedule.name}</h1>
+          <h1 className="page-title">{schedule.name}</h1>
           <p className="text-slate text-sm mt-1">Este horário falhou durante a geração.</p>
         </div>
         <div className="rounded-md border border-red-200 bg-red-50 p-6 space-y-3">

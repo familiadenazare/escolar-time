@@ -26,6 +26,8 @@ type Props = {
   vigencias?: string[]
   /** Há grades ativas sem vigência. */
   hasNoVigencia?: boolean
+  /** Ano letivo das turmas que entram no horário. */
+  academicYear: number
 }
 
 const NO_VIGENCIA = '__none__'
@@ -34,6 +36,7 @@ export function GenerateScheduleForm({
   existingSchedules,
   vigencias = [],
   hasNoVigencia = false,
+  academicYear,
 }: Props) {
   const router = useRouter()
 
@@ -67,6 +70,7 @@ export function GenerateScheduleForm({
           baselineScheduleId: baselineScheduleId || undefined,
           baselineWeight: baselineScheduleId ? baselineWeight / 100 : undefined,
           vigencia: vigencia === '' ? undefined : vigencia === NO_VIGENCIA ? null : vigencia,
+          academicYear,
         }),
       })
 
@@ -100,9 +104,10 @@ export function GenerateScheduleForm({
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Gerar Novo Horário</h1>
+        <h1 className="page-title">Gerar Novo Horário</h1>
         <p className="text-slate text-sm mt-1">
-          Configure as opções e deixe o motor resolver os conflitos automaticamente.
+          Entram as turmas de <b className="text-navy">{academicYear}</b>. Configure as opções e deixe o motor
+          resolver os conflitos automaticamente.
         </p>
       </div>
 
@@ -116,7 +121,7 @@ export function GenerateScheduleForm({
               </Label>
               <Input
                 id="name"
-                placeholder="Ex: Grade Fev 2026"
+                placeholder={`Ex: Grade Fev ${academicYear}`}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 disabled={isLoading}

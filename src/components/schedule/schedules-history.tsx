@@ -41,6 +41,8 @@ type DeletedSchedule = {
 type Props = {
   schedules: Schedule[]
   deletedSchedules?: DeletedSchedule[]
+  /** Ano letivo aberto no menu: a lista mostra só os horários dele. */
+  academicYear: number
 }
 
 const DELETE_REASON_LABEL: Record<string, string> = {
@@ -76,7 +78,7 @@ function ScoreBadge({ score }: { score: number | null }) {
   return <Badge className={cls}>Score: {pct}</Badge>
 }
 
-export function SchedulesHistory({ schedules, deletedSchedules = [] }: Props) {
+export function SchedulesHistory({ schedules, deletedSchedules = [], academicYear }: Props) {
   const canEdit = useCanEdit()
   const router = useRouter()
   const [list, setList] = useState(schedules)
@@ -130,8 +132,10 @@ export function SchedulesHistory({ schedules, deletedSchedules = [] }: Props) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-navy">Horários Gerados</h1>
-          <p className="text-slate text-sm mt-1">Histórico de grades horárias geradas pelo motor.</p>
+          <h1 className="page-title">Horários Gerados</h1>
+          <p className="text-slate text-sm mt-1">
+            Horários gerados pelo motor para as turmas de <b className="text-navy">{academicYear}</b>.
+          </p>
         </div>
         {canEdit && (
           <Link

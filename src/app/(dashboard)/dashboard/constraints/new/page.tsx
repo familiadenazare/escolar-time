@@ -22,7 +22,7 @@ export default async function NewConstraintPage({ searchParams }: NewConstraintP
   return (
     <div className="max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Nova Restrição</h1>
+        <h1 className="page-title">Nova Restrição</h1>
         <p className="text-slate text-sm mt-1">
           Configure as preferências e limitações de horário de um professor.
         </p>

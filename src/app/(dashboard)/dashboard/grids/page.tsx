@@ -1,9 +1,11 @@
 import { db } from '@/lib/db'
 import { requireProfile } from '@/lib/auth/session'
 import { GridsTable } from '@/components/grids/grids-table'
+import { getSelectedYear } from '@/lib/academic-year'
 
 export default async function GridsPage() {
   const { tenant_id } = await requireProfile()
+  const { year } = await getSelectedYear(tenant_id)
 
   const grids = await db.query(
     `SELECT g.id, g.name, g.shift, g.days_of_week, g.start_time, g.active, g.vigencia, g.class_group_id,
@@ -16,8 +18,10 @@ export default async function GridsPage() {
        LEFT JOIN class_groups cg ON cg.id = g.class_group_id
        LEFT JOIN school_units su ON su.id = cg.school_unit_id
       WHERE g.tenant_id = $1
+        -- grades das turmas do ano letivo aberto no menu, e as grades sem turma (modelos)
+        AND (cg.id IS NULL OR cg.year = $2)
       ORDER BY g.name`,
-    [tenant_id],
+    [tenant_id, year],
   )
 
   return <GridsTable grids={grids as Parameters<typeof GridsTable>[0]['grids']} />

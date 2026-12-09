@@ -107,7 +107,7 @@ export default async function TeacherProfilePage({
                 <UserCircle className="w-8 h-8 text-navy" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-navy">{teacher.name}</h1>
+                <h1 className="page-title text-2xl sm:text-2xl">{teacher.name}</h1>
                 <Badge
                   className={
                     teacher.active

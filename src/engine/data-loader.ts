@@ -202,7 +202,9 @@ export async function loadEngineInput(
   baselineScheduleId?: string,
   baselineWeight: number = 0.5,
   /** Vigência das grades a usar; undefined = a mais recente de cada turma. */
-  vigencia?: string | null
+  vigencia?: string | null,
+  /** Ano letivo das turmas; undefined = turmas de todos os anos. */
+  academicYear?: number
 ): Promise<EngineInput> {
   // 1. Class groups + class_subjects (subjects + teaching_assignments) + time_grids + slots
   const classGroupsRows = await db
@@ -230,8 +232,9 @@ export async function loadEngineInput(
                       FROM time_slots ts WHERE ts.time_grid_id = g.id), '[]')))
                   FROM time_grids g WHERE g.class_group_id = cg.id), '[]') AS time_grids
          FROM class_groups cg
-        WHERE cg.tenant_id = $1 AND cg.active`,
-      [tenantId],
+        WHERE cg.tenant_id = $1 AND cg.active
+          AND ($2::int IS NULL OR cg.year = $2::int)`,
+      [tenantId, academicYear ?? null],
     )
     .catch((e: Error) => {
       throw new Error(`Falha ao carregar turmas: ${e.message}`)

@@ -19,6 +19,7 @@ export type AuditEntry = {
 
 /** Áreas do sistema (tabelas auditadas), na ordem do menu. */
 export const AREA_LABELS: Record<string, string> = {
+  academic_years: 'Ano letivo',
   school_units: 'Unidade',
   class_groups: 'Turma',
   class_subjects: 'Disciplina da turma',
@@ -52,6 +53,9 @@ const FIELD_LABELS: Record<string, string> = {
   color: 'Cor',
   shift: 'Turno',
   year: 'Ano',
+  academic_year: 'Ano letivo',
+  copied_from: 'Copiado de',
+  source_class_group_id: 'Copiada da turma',
   slug: 'Identificador',
   homeroom_teacher_id: 'Professora regente',
   school_unit_id: 'Unidade',
@@ -135,6 +139,9 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
     FAILED: 'Falhou',
     RUNNING: 'Gerando',
     PENDING: 'Pendente',
+    PLANEJAMENTO: 'Em planejamento',
+    EM_CURSO: 'Em curso',
+    ENCERRADO: 'Encerrado',
     ...Object.fromEntries(DIARY_STATUSES.map((s) => [s, DIARY_STATUS_INFO[s].label])),
   },
   deleted_reason: { manual: 'Excluído manualmente', replaced_by_edit: 'Substituído por edição' },

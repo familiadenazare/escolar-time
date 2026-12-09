@@ -12,8 +12,8 @@ export async function POST(
   if (!auth.ok) return auth.response
   const { user } = auth
 
-  const schedule = await db.one<{ id: string; status: string | null }>(
-    'SELECT id, status FROM generated_schedules WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL',
+  const schedule = await db.one<{ id: string; status: string | null; academic_year: number | null }>(
+    'SELECT id, status, academic_year FROM generated_schedules WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL',
     [id, user.tenant_id],
   )
 
@@ -27,12 +27,13 @@ export async function POST(
     )
   }
 
-  // Baseline é exclusivo por tenant: desmarca o anterior e marca o novo juntos.
+  // Baseline é exclusivo por ano letivo: desmarca o anterior do mesmo ano e marca o novo juntos.
   try {
     await tx(user.id, async (q) => {
       await q.query(
-        'UPDATE generated_schedules SET is_baseline = false WHERE tenant_id = $1 AND is_baseline AND id <> $2',
-        [user.tenant_id, id],
+        `UPDATE generated_schedules SET is_baseline = false
+          WHERE tenant_id = $1 AND is_baseline AND id <> $2 AND academic_year IS NOT DISTINCT FROM $3`,
+        [user.tenant_id, id, schedule.academic_year],
       )
       await q.query('UPDATE generated_schedules SET is_baseline = true WHERE id = $1 AND tenant_id = $2', [
         id,

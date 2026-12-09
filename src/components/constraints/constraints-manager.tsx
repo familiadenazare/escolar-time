@@ -327,7 +327,7 @@ export function ConstraintsManager({ teachers, constraints }: ConstraintsManager
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-navy">Restrições</h1>
+          <h1 className="page-title">Restrições</h1>
           <p className="text-slate text-sm mt-1">
             Configure disponibilidades e preferências dos professores.
           </p>

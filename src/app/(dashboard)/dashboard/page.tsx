@@ -1,84 +1,99 @@
-import { Building2, GraduationCap, Users, CalendarDays } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
+import Link from 'next/link'
+import { ArrowRight } from 'lucide-react'
 import { db } from '@/lib/db'
 import { requireProfile } from '@/lib/auth/session'
+import { getSelectedYear, YEAR_STATUS_LABELS } from '@/lib/academic-year'
 
-async function getSummaryCounts() {
-  const { tenant_id } = await requireProfile()
-  const row = await db.one<{ units: number; teachers: number; class_groups: number; schedules: number }>(
-    `SELECT
-       (SELECT count(*) FROM school_units WHERE tenant_id = $1)::int AS units,
-       (SELECT count(*) FROM teachers WHERE tenant_id = $1)::int AS teachers,
-       (SELECT count(*) FROM class_groups WHERE tenant_id = $1)::int AS class_groups,
-       (SELECT count(*) FROM generated_schedules WHERE tenant_id = $1 AND deleted_at IS NULL)::int AS schedules`,
-    [tenant_id],
+function Kpi({ label, value, sub }: { label: string; value: number; sub?: string }) {
+  return (
+    <div className="card flex min-w-0 flex-col gap-1">
+      <span className="text-xs text-cinza">{label}</span>
+      <span className="text-2xl font-semibold tabular-nums text-marinho">{value}</span>
+      {sub && <span className="truncate text-xs text-cinza">{sub}</span>}
+    </div>
   )
-  return {
-    units: row?.units ?? 0,
-    teachers: row?.teachers ?? 0,
-    classGroups: row?.class_groups ?? 0,
-    schedules: row?.schedules ?? 0,
-  }
 }
 
-export default async function DashboardPage() {
-  const counts = await getSummaryCounts()
+const ACTIONS = [
+  { href: '/dashboard/classes', title: 'Turmas', text: 'Turmas do ano, unidade, turno e regente.' },
+  { href: '/dashboard/assignments', title: 'Atribuições', text: 'Professor de cada disciplina em cada turma.' },
+  { href: '/dashboard/schedules', title: 'Horários gerados', text: 'Horários do ano e o horário de referência.' },
+  { href: '/dashboard/diaries', title: 'Verificação de diários', text: 'Conferência mês a mês dos diários.' },
+]
 
-  const SUMMARY_CARDS = [
-    {
-      label: 'Total de Unidades',
-      value: counts.units,
-      icon: Building2,
-      iconColor: 'text-teal',
-      bgColor: 'bg-teal/10',
-    },
-    {
-      label: 'Total de Professores',
-      value: counts.teachers,
-      icon: GraduationCap,
-      iconColor: 'text-ocre',
-      bgColor: 'bg-ocre/10',
-    },
-    {
-      label: 'Total de Turmas',
-      value: counts.classGroups,
-      icon: Users,
-      iconColor: 'text-navy',
-      bgColor: 'bg-navy/10',
-    },
-    {
-      label: 'Total de Horários',
-      value: counts.schedules,
-      icon: CalendarDays,
-      iconColor: 'text-sky',
-      bgColor: 'bg-sky/20',
-    },
-  ]
+export default async function DashboardPage() {
+  const { tenant_id } = await requireProfile()
+  const selected = await getSelectedYear(tenant_id)
+
+  const row = await db.one<{
+    units: number
+    teachers: number
+    classes: number
+    assignments: number
+    pending: number
+    schedules: number
+  }>(
+    `SELECT
+       (SELECT count(*) FROM school_units WHERE tenant_id = $1 AND active)::int AS units,
+       (SELECT count(*) FROM teachers WHERE tenant_id = $1 AND active)::int AS teachers,
+       (SELECT count(*) FROM class_groups WHERE tenant_id = $1 AND year = $2 AND active)::int AS classes,
+       (SELECT count(*) FROM teaching_assignments ta
+          JOIN class_subjects cs ON cs.id = ta.class_subject_id
+          JOIN class_groups cg   ON cg.id = cs.class_group_id
+         WHERE cg.tenant_id = $1 AND cg.year = $2 AND cg.active)::int AS assignments,
+       (SELECT count(*) FROM class_subjects cs
+          JOIN class_groups cg ON cg.id = cs.class_group_id
+         WHERE cg.tenant_id = $1 AND cg.year = $2 AND cg.active
+           AND NOT EXISTS (SELECT 1 FROM teaching_assignments ta WHERE ta.class_subject_id = cs.id))::int AS pending,
+       (SELECT count(*) FROM generated_schedules
+         WHERE tenant_id = $1 AND academic_year = $2 AND deleted_at IS NULL)::int AS schedules`,
+    [tenant_id, selected.year],
+  )
+  const c = row ?? { units: 0, teachers: 0, classes: 0, assignments: 0, pending: 0, schedules: 0 }
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl text-navy">Visão geral</h1>
-        <p className="text-slate text-sm mt-1">
-          Visão geral do sistema
+        <h1 className="page-title">Visão geral</h1>
+        <p className="mt-1 text-sm text-cinza">
+          Ano letivo de <b className="text-marinho">{selected.year}</b> · {YEAR_STATUS_LABELS[selected.status].toLowerCase()}
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-        {SUMMARY_CARDS.map(({ label, value, icon: Icon, iconColor, bgColor }) => (
-          <Card key={label} className="shadow-sm border border-border">
-            <CardContent className="flex items-center gap-4 p-6">
-              <div className={`${bgColor} rounded-xl p-3 shrink-0`}>
-                <Icon className={`${iconColor} w-6 h-6`} />
-              </div>
-              <div>
-                <p className="text-slate text-sm">{label}</p>
-                <p className="text-navy text-3xl font-bold leading-tight">{value}</p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <section className="space-y-3">
+        <h2 className="section-title">Ano letivo de {selected.year}</h2>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Turmas ativas" value={c.classes} />
+          <Kpi label="Atribuições" value={c.assignments} sub={c.pending ? `${c.pending} disciplina(s) sem professor` : 'todas com professor'} />
+          <Kpi label="Horários gerados" value={c.schedules} />
+          <Kpi label="Professores ativos" value={c.teachers} sub={`${c.units} unidade(s)`} />
+        </div>
+        {c.classes === 0 && (
+          <div className="card card-muted flex flex-wrap items-center justify-between gap-3 text-sm text-cinza">
+            <span>Ainda não há turmas em {selected.year}.</span>
+            <Link href="/dashboard/years" className="btn-gold min-h-9 px-3">
+              Preparar a partir de outro ano
+            </Link>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="section-title">Atalhos</h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {ACTIONS.map((a) => (
+            <Link key={a.href} href={a.href} className="card-acao group">
+              <span>
+                <span className="block font-semibold">{a.title}</span>
+                <span className="mt-1 block text-xs opacity-75">{a.text}</span>
+              </span>
+              <span className="card-acao-seta" aria-hidden>
+                <ArrowRight className="h-4 w-4" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { db, run } from '@/lib/db'
 import { editorAction, type ActionResult } from '@/lib/actions'
 import { getSessionProfile } from '@/lib/auth/session'
 import { listActiveSubjects, listActiveTeachers } from '@/lib/queries'
+import { getSelectedYear } from '@/lib/academic-year'
 
 /**
  * Leitura da tela de Atribuições (antes feita direto do navegador no Supabase):
@@ -14,6 +15,8 @@ import { listActiveSubjects, listActiveTeachers } from '@/lib/queries'
 export async function loadAssignmentsData(unitId: string) {
   const profile = await getSessionProfile()
   if (!profile) return { groups: [], teachers: [], subjects: [] }
+  // Turmas do ano letivo aberto no menu.
+  const { year } = await getSelectedYear(profile.tenant_id)
 
   const [groups, teachers, subjects] = await Promise.all([
     db.query(
@@ -31,9 +34,9 @@ export async function loadAssignmentsData(unitId: string) {
                   FROM class_subjects cs JOIN subjects s ON s.id = cs.subject_id
                  WHERE cs.class_group_id = cg.id), '[]') AS class_subjects
          FROM class_groups cg
-        WHERE cg.school_unit_id = $1 AND cg.tenant_id = $2
+        WHERE cg.school_unit_id = $1 AND cg.tenant_id = $2 AND cg.year = $3
         ORDER BY cg.name`,
-      [unitId, profile.tenant_id],
+      [unitId, profile.tenant_id, year],
     ),
     listActiveTeachers(profile.tenant_id),
     listActiveSubjects(profile.tenant_id),

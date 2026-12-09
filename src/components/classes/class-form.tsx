@@ -41,6 +41,10 @@ type Teacher = { id: string; name: string }
 interface ClassFormProps {
   units: Unit[]
   teachers: Teacher[]
+  /** Anos letivos cadastrados (Cadastros › Anos letivos). */
+  years: number[]
+  /** Ano letivo sugerido: o que está aberto no menu (nova turma) ou o da turma. */
+  defaultYear: number
   initialData?: {
     id: string
     name: string
@@ -58,7 +62,8 @@ const selectClassName = cn(
   'disabled:pointer-events-none disabled:opacity-50'
 )
 
-export function ClassForm({ units, teachers, initialData }: ClassFormProps) {
+export function ClassForm({ units, teachers, years, defaultYear, initialData }: ClassFormProps) {
+  const yearOptions = years.includes(defaultYear) ? years : [defaultYear, ...years]
   const router = useRouter()
   const isEditing = !!initialData
 
@@ -72,7 +77,7 @@ export function ClassForm({ units, teachers, initialData }: ClassFormProps) {
       school_unit_id: initialData?.school_unit_id ?? '',
       name: initialData?.name ?? '',
       shift: (initialData?.shift as ClassFormValues['shift']) ?? undefined,
-      year: initialData?.year ?? new Date().getFullYear(),
+      year: initialData?.year ?? defaultYear,
       homeroom_teacher_id: initialData?.homeroom_teacher_id ?? '',
     },
   })
@@ -150,14 +155,21 @@ export function ClassForm({ units, teachers, initialData }: ClassFormProps) {
 
           {/* Ano */}
           <div className="space-y-1.5">
-            <Label htmlFor="year">Ano *</Label>
-            <Input
+            <Label htmlFor="year">Ano letivo *</Label>
+            <select
               id="year"
-              type="number"
-              min={2020}
-              max={2100}
-              {...register('year', { valueAsNumber: true })}
-            />
+              className={selectClassName}
+              {...register('year', { setValueAs: (v) => Number(v) })}
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate">
+              Para abrir um ano novo, use Cadastros › Anos letivos (dá para copiar as turmas do ano anterior).
+            </p>
             {errors.year && (
               <p className="text-xs text-red-500">{errors.year.message}</p>
             )}

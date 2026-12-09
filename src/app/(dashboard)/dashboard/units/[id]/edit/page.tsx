@@ -22,7 +22,7 @@ export default async function EditUnitPage({
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Editar Unidade Escolar</h1>
+        <h1 className="page-title">Editar Unidade Escolar</h1>
         <p className="text-slate text-sm mt-1">Altere os dados da unidade.</p>
       </div>
       <UnitForm initialData={unit} />

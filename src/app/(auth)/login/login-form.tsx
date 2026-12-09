@@ -15,7 +15,7 @@ const CALLBACK_ERRORS: Record<string, string> = {
 
 function GoogleIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
       <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.4 3.62v3h3.87c2.27-2.09 3.58-5.17 3.58-8.81z" />
       <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.87-3c-1.07.72-2.45 1.15-4.08 1.15-3.13 0-5.78-2.11-6.73-4.96H1.27v3.09A12 12 0 0 0 12 24z" />
       <path fill="#FBBC05" d="M5.27 14.28a7.2 7.2 0 0 1 0-4.56V6.63H1.27a12 12 0 0 0 0 10.74l4-3.09z" />
@@ -30,51 +30,51 @@ export function LoginForm({ callbackError }: { callbackError?: string }) {
   const error = callbackError ? (CALLBACK_ERRORS[callbackError] ?? CALLBACK_ERRORS.oauth) : null
 
   return (
-    <main className="relative m-auto w-full max-w-[420px] px-[18px] py-9">
-      <div className="mb-6 flex flex-col items-center text-center text-white">
+    <main className="min-h-dvh bg-white lg:grid lg:grid-cols-[1fr_1fr]">
+      <section className="flex min-h-44 items-center justify-center gap-5 bg-marinho px-6 pb-8 pt-[calc(env(safe-area-inset-top)+2rem)] text-white lg:min-h-dvh lg:flex-col lg:gap-6">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/brand/crest.png"
+          src="/brand/brasao-cafn.svg"
           alt="Brasão do Colégio Arquidiocesano Família de Nazaré"
-          width={73}
-          height={92}
-          className="mb-3 h-[92px] w-auto drop-shadow-[0_4px_10px_rgba(0,0,0,0.25)]"
+          className="h-[72px] w-[58px] object-contain lg:h-[112px] lg:w-[88px]"
         />
-        <p className="text-[11.5px] font-bold uppercase tracking-[0.16em] text-ocre">
-          Colégio Arquidiocesano Família de Nazaré
-        </p>
-        <h1 className="mt-1 text-4xl text-white">Pedagógico</h1>
-        <p className="flex items-center gap-3 font-serif text-xl italic text-ocre-light before:h-px before:w-6 before:bg-ocre after:h-px after:w-6 after:bg-ocre">
-          Horários e Diários
-        </p>
-      </div>
+        <div className="lg:text-center">
+          <p className="text-xs font-medium uppercase tracking-[0.16em] text-dourado-claro">Colégio Arquidiocesano</p>
+          <h1 className="mt-1 text-lg leading-tight font-semibold lg:mt-3 lg:text-2xl" style={{ fontFamily: 'inherit', letterSpacing: 0 }}>
+            Família de Nazaré
+          </h1>
+          <p className="mt-1 text-sm text-white/75 lg:mt-5">Pedagógico · Horários e Diários</p>
+        </div>
+      </section>
 
-      <div className="rounded-2xl border-t-4 border-ocre bg-white px-5 py-6 shadow-[0_18px_40px_rgba(0,0,0,0.25)]">
-        <h2 className="mb-1 font-serif text-2xl font-semibold text-navy">Entrar</h2>
-        <p className="mb-4 text-sm text-slate">
-          Use a sua conta Google @{ALLOWED_EMAIL_DOMAIN}.
-        </p>
+      <section className="flex items-center justify-center px-5 py-10 sm:px-8 lg:px-12">
+        <div className="w-full max-w-md space-y-5">
+          <header>
+            <h2 className="page-title text-3xl">Acesse sua conta</h2>
+            <p className="mt-2 text-sm text-cinza">Entre com a sua conta Google @{ALLOWED_EMAIL_DOMAIN}.</p>
+          </header>
 
-        {error && (
-          <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
-            {error}
+          {error && (
+            <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-3 text-sm text-vermelho">
+              {error}
+            </p>
+          )}
+
+          <a
+            href="/auth/google"
+            role="button"
+            onClick={() => setLoading(true)}
+            className="btn min-h-12 w-full gap-3 border border-areia-escura bg-white text-marinho hover:bg-areia"
+          >
+            {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleIcon />}
+            Fazer login com o Google
+          </a>
+
+          <p className="text-xs text-cinza">
+            No primeiro acesso você entra como visualizador. Para editar, peça ao administrador.
           </p>
-        )}
-
-        <a
-          href="/auth/google"
-          role="button"
-          onClick={() => setLoading(true)}
-          className="flex h-12 w-full items-center justify-center gap-3 rounded-full border border-[#DADCE0] bg-white text-[15px] font-medium text-[#3C4043] transition-colors hover:bg-[#F8FAFF] focus-visible:outline-3 focus-visible:outline-offset-2"
-        >
-          {loading ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <GoogleIcon />}
-          Fazer login com o Google
-        </a>
-
-        <p className="mt-4 text-center text-[13px] text-slate">
-          No primeiro acesso você entra como visualizador. Para editar, peça ao administrador.
-        </p>
-      </div>
+        </div>
+      </section>
     </main>
   )
 }

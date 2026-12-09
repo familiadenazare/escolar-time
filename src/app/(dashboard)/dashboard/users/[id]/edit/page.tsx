@@ -23,7 +23,7 @@ export default async function EditUserPage({
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Editar Usuário</h1>
+        <h1 className="page-title">Editar Usuário</h1>
         <p className="text-slate text-sm mt-1">Altere o nome e o papel do usuário.</p>
       </div>
       <UserForm
