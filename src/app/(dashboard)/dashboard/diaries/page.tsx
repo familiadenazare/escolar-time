@@ -3,6 +3,7 @@ import { requireProfile } from '@/lib/auth/session'
 import { isDiaryStatus, type DiaryStatus } from '@/lib/diaries/status'
 import type { CheckInput, ClassInput, ExtraRowInput, ReadingInput } from '@/lib/diaries/rows'
 import { DiariesBoard } from '@/components/diaries/diaries-board'
+import { getSelectedYear } from '@/lib/academic-year'
 
 export default async function DiariesPage({
   searchParams,
@@ -18,7 +19,8 @@ export default async function DiariesPage({
   )
   const years = yearRows.map((r) => r.year)
 
-  const currentYear = new Date().getFullYear()
+  // Sem ?ano= na URL, abre no ano letivo escolhido no menu.
+  const currentYear = (await getSelectedYear(tenantId)).year
   const requested = Number.parseInt((await searchParams).ano ?? '', 10)
   const year = years.includes(requested)
     ? requested

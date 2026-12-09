@@ -69,7 +69,7 @@ export function UsersTable({
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-navy">Usuários</h1>
+          <h1 className="page-title">Usuários</h1>
           <p className="text-slate text-sm mt-1">Quem pode acessar o sistema e com qual papel.</p>
         </div>
         <Link
@@ -91,16 +91,16 @@ export function UsersTable({
         />
       </div>
 
-      <div className="rounded-lg border border-border bg-white shadow-sm overflow-hidden">
+      <div className="rounded-xl border border-areia-escura bg-white shadow-[0_1px_2px_rgb(20_29_56/4%)] overflow-hidden">
         <Table>
           <TableHeader>
-            <TableRow className="bg-gray-50">
-              <TableHead className="font-semibold text-navy">Nome</TableHead>
-              <TableHead className="font-semibold text-navy">E-mail</TableHead>
-              <TableHead className="font-semibold text-navy">Papel</TableHead>
-              <TableHead className="font-semibold text-navy">Último acesso</TableHead>
-              <TableHead className="font-semibold text-navy">Status</TableHead>
-              <TableHead className="font-semibold text-navy text-right">Ações</TableHead>
+            <TableRow className="bg-areia hover:bg-areia">
+              <TableHead>Nome</TableHead>
+              <TableHead>E-mail</TableHead>
+              <TableHead>Papel</TableHead>
+              <TableHead>Último acesso</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

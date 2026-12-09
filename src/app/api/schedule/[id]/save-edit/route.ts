@@ -47,7 +47,8 @@ export async function POST(
       entries,
       baselineScheduleId ?? undefined,
       original.baseline_weight,
-      vigencia
+      vigencia,
+      original.academic_year ?? undefined
     )
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro desconhecido.'
@@ -71,8 +72,8 @@ export async function POST(
     const createdId = await tx(userId, async (q) => {
       const created = await q.one<{ id: string }>(
         `INSERT INTO generated_schedules
-           (tenant_id, name, status, score, violations, baseline_weight, created_by, config_snapshot)
-         VALUES ($1, $2, 'COMPLETED', $3, $4::jsonb, $5, $6, $7::jsonb)
+           (tenant_id, name, status, score, violations, baseline_weight, created_by, config_snapshot, academic_year)
+         VALUES ($1, $2, 'COMPLETED', $3, $4::jsonb, $5, $6, $7::jsonb, $8)
          RETURNING id`,
         [
           tenantId,
@@ -89,6 +90,7 @@ export async function POST(
             ...(vigencia !== undefined ? { vigencia } : {}),
             warnings: [],
           }),
+          original.academic_year,
         ],
       )
       const newId = created!.id
@@ -97,9 +99,12 @@ export async function POST(
 
       if (mode === 'replace') {
         if (original.is_baseline) {
-          await q.query('UPDATE generated_schedules SET is_baseline = false WHERE tenant_id = $1 AND is_baseline', [
-            tenantId,
-          ])
+          // Um baseline por ano letivo.
+          await q.query(
+            `UPDATE generated_schedules SET is_baseline = false
+              WHERE tenant_id = $1 AND is_baseline AND academic_year IS NOT DISTINCT FROM $2`,
+            [tenantId, original.academic_year],
+          )
           await q.query('UPDATE generated_schedules SET is_baseline = true WHERE id = $1', [newId])
         }
         await q.query(

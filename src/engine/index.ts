@@ -22,6 +22,8 @@ export interface GenerateScheduleOptions {
   baselineWeight?: number
   /** Vigência das grades horárias; undefined = a mais recente de cada turma. */
   vigencia?: string | null
+  /** Ano letivo: só as turmas desse ano entram no horário. */
+  academicYear?: number
 }
 
 export async function generateSchedule(
@@ -37,7 +39,8 @@ export async function generateSchedule(
       tenantId,
       options.baselineScheduleId,
       options.baselineWeight ?? 0.5,
-      options.vigencia
+      options.vigencia,
+      options.academicYear
     )
   } catch (err) {
     return {
@@ -182,9 +185,11 @@ export async function validateEditedSchedule(
   lessons: PlacedLesson[],
   baselineScheduleId?: string,
   baselineWeight?: number,
-  vigencia?: string | null
+  vigencia?: string | null,
+  /** Ano letivo do horário; só as turmas dele são validadas. */
+  academicYear?: number
 ): Promise<SolutionValidationResult> {
-  const input = await loadEngineInput(tenantId, baselineScheduleId, baselineWeight ?? 0.5, vigencia)
+  const input = await loadEngineInput(tenantId, baselineScheduleId, baselineWeight ?? 0.5, vigencia, academicYear)
   return validateSolution(lessons, input)
 }
 

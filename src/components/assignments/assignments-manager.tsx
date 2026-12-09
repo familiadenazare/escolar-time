@@ -146,7 +146,7 @@ function Modal({
   )
 }
 
-export function AssignmentsManager({ units }: { units: Unit[] }) {
+export function AssignmentsManager({ units, academicYear }: { units: Unit[]; academicYear: number }) {
   const canEdit = useCanEdit()
   const [selectedUnitId, setSelectedUnitId] = useState('')
   const [classGroups, setClassGroups] = useState<RawClassGroup[]>([])
@@ -301,9 +301,9 @@ export function AssignmentsManager({ units }: { units: Unit[] }) {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold text-navy">Atribuições</h1>
+        <h1 className="page-title">Atribuições</h1>
         <p className="text-slate text-sm mt-1">
-          Vincule professores às disciplinas de cada turma.
+          Vincule professores às disciplinas de cada turma de <b className="text-navy">{academicYear}</b>.
         </p>
       </div>
 
@@ -379,7 +379,7 @@ export function AssignmentsManager({ units }: { units: Unit[] }) {
                 return (
                   <div
                     key={group.id}
-                    className="rounded-lg border border-border bg-white shadow-sm overflow-hidden"
+                    className="rounded-xl border border-areia-escura bg-white shadow-[0_1px_2px_rgb(20_29_56/4%)] overflow-hidden"
                   >
                     {/* Accordion header */}
                     <button
@@ -422,14 +422,14 @@ export function AssignmentsManager({ units }: { units: Unit[] }) {
                         ) : (
                           <Table>
                             <TableHeader>
-                              <TableRow className="bg-gray-50">
-                                <TableHead className="font-semibold text-navy">Disciplina</TableHead>
-                                <TableHead className="font-semibold text-navy">Aulas/sem.</TableHead>
-                                <TableHead className="font-semibold text-navy">
+                              <TableRow className="bg-areia hover:bg-areia">
+                                <TableHead>Disciplina</TableHead>
+                                <TableHead>Aulas/sem.</TableHead>
+                                <TableHead>
                                   Professor atribuído
                                 </TableHead>
                                 {canEdit && (
-                                  <TableHead className="font-semibold text-navy text-right">
+                                  <TableHead className="text-right">
                                     Ações
                                   </TableHead>
                                 )}

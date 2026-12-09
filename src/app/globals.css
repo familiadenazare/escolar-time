@@ -5,76 +5,84 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-
-  --color-primary: #212F5C;
-  --color-background: #FFFFFF;
-  --color-accent: #D6A542;
-  --color-info: #A1D4F2;
-  --color-muted: #7D869C;
-  --color-secondary: #048BA8;
-  --color-surface: #F5F7FA;
-  --color-border: #E2E5EB;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* Paleta da Preceptoria (Manual de Marca CAFN): marinho, dourado e areia. */
+  --background: #F5F6F8;
+  --foreground: #20283A;
+  --card: #FFFFFF;
+  --card-foreground: #20283A;
+  --popover: #FFFFFF;
+  --popover-foreground: #20283A;
+  --primary: #212F5C;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F5F6F8;
+  --secondary-foreground: #212F5C;
+  --muted: #F5F6F8;
+  --muted-foreground: #5D6678;
+  --accent: #F5F6F8;
+  --accent-foreground: #212F5C;
+  --destructive: #B23B43;
+  --border: #E1E5EC;
+  --input: #E1E5EC;
+  --ring: #212F5C;
+  --chart-1: #212F5C;
+  --chart-2: #D6A542;
+  --chart-3: #048BA8;
+  --chart-4: #27805A;
+  --chart-5: #B23B43;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: #212F5C;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-primary: #D6A542;
+  --sidebar-primary-foreground: #141D38;
+  --sidebar-accent: rgb(255 255 255 / 12%);
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: #344777;
+  --sidebar-ring: #D6A542;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter), system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-serif: var(--font-playfair), Georgia, serif;
+  /* Títulos com a mesma família editorial da Preceptoria. */
+  --font-serif: "IvyPresto Headline", "IvyPresto Text", Georgia, "Times New Roman", serif;
+  --font-editorial: var(--font-serif);
+
+  /* Tokens da Preceptoria (mesmos nomes, para as telas novas). */
+  --color-marinho: #212F5C;
+  --color-marinho-claro: #344777;
+  --color-marinho-escuro: #141D38;
+  --color-dourado: #D6A542;
+  --color-dourado-claro: #F1D99D;
+  --color-dourado-escuro: #8A641A;
+  --color-areia: #F5F6F8;
+  --color-areia-escura: #E1E5EC;
+  --color-cinza: #5D6678;
+  --color-verde: #27805A;
+  --color-amarelo: #B7791F;
+  --color-vermelho: #B23B43;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Navy */
   --color-navy: #212F5C;
-  --color-navy-light: #2E4178;
+  --color-navy-light: #344777;
   --color-navy-dark: #18234A;
   --color-navy-deep: #141D38;
 
   /* Dourado (Manual de Marca CAFN) */
   --color-ocre: #D6A542;
-  --color-ocre-light: #E0B75E;
-  --color-ocre-dark: #A87C24;
+  --color-ocre-light: #F1D99D;
+  --color-ocre-dark: #8A641A;
   --color-gold-soft: #F7EEDC;
 
   /* Fundo "papel" das telas com login */
-  --color-paper: #F5F4F0;
+  --color-paper: #F5F6F8;
 
   /* Sky */
   --color-sky: #A1D4F2;
 
   /* Slate */
-  --color-slate: #7D869C;
+  --color-slate: #5D6678;
 
   /* Teal */
   --color-teal: #048BA8;
@@ -188,19 +196,69 @@
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    background: #F5F6F8;
   }
-  /* Títulos em Playfair Display, como nos outros sistemas do CAFN. */
+  body {
+    @apply bg-background text-foreground;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, a {
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  }
+  /* Títulos na família editorial, como na Preceptoria. */
   h1 {
     font-family: var(--font-serif);
     font-weight: 600;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.025em;
   }
   :focus-visible {
-    outline-color: var(--color-ocre);
+    outline: 3px solid #048BA8;
+    outline-offset: 2px;
+  }
+  ::selection {
+    color: #141D38;
+    background: #F1D99D;
+  }
+}
+
+/* Componentes da Preceptoria (mesmas classes), na camada `components` para que
+   um utilitário escrito no elemento (ex.: `card p-0`) vença o padrão. */
+@utility btn {
+  @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@layer components {
+  .page-title {
+    @apply text-3xl leading-tight font-semibold text-marinho sm:text-[2.15rem];
+    font-family: var(--font-serif);
+    letter-spacing: -0.025em;
+  }
+  .section-title { @apply text-sm font-semibold tracking-wide text-marinho; }
+  .btn-primary { @apply btn bg-marinho text-white hover:bg-marinho-claro; }
+  .btn-gold { @apply btn bg-dourado text-marinho-escuro hover:bg-dourado-claro; }
+  .btn-ghost { @apply btn bg-transparent text-marinho hover:bg-areia-escura; }
+  .btn-outline { @apply btn border border-areia-escura bg-white text-marinho hover:bg-areia; }
+  .btn-danger { @apply btn bg-vermelho text-white hover:opacity-90; }
+  .card { @apply rounded-xl border border-areia-escura bg-white p-4; box-shadow: 0 1px 2px rgb(20 29 56 / 4%); }
+  .card.card-dark { @apply border-marinho bg-marinho text-white; }
+  .card.card-muted { @apply bg-areia; }
+  .input { @apply min-h-11 w-full rounded-lg border border-areia-escura bg-white px-3 py-2.5 text-marinho placeholder:text-gray-400 focus:border-marinho focus:ring-2 focus:ring-marinho/15 focus:outline-none; }
+  .label { @apply mb-1.5 block text-sm font-medium text-marinho; }
+  .chip { @apply inline-flex items-center rounded-full bg-areia px-2.5 py-0.5 text-xs font-medium text-marinho; }
+  .tabela { @apply w-full text-sm; }
+  .tabela th { @apply border-b border-areia-escura bg-areia px-3 py-3 text-left font-semibold whitespace-nowrap text-cinza; }
+  .tabela td { @apply border-b border-areia-escura px-3 py-3 align-top; }
+  .tabela tbody tr:last-child td { border-bottom: 0; }
+  .card-acao { @apply flex min-h-28 items-center justify-between gap-4 rounded-xl border-2 border-marinho/25 bg-white p-4 text-marinho no-underline transition hover:-translate-y-0.5 hover:border-marinho hover:bg-marinho hover:text-white hover:shadow-lg active:translate-y-0 active:shadow-none; }
+  .card-acao-seta { @apply grid size-10 shrink-0 place-items-center rounded-full bg-marinho text-lg text-white transition group-hover:translate-x-0.5 group-hover:bg-dourado group-hover:text-marinho-escuro; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
   }
 }

@@ -303,7 +303,7 @@ export function GridsTable({ grids }: GridsTableProps) {
       {/* Header */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-navy">Grades Horárias</h1>
+          <h1 className="page-title">Grades Horárias</h1>
           <p className="text-slate text-sm mt-1">
             Gerencie os horários de aulas e intervalos por turma, organizados por vigência.
           </p>

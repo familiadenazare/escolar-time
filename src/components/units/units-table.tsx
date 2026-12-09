@@ -56,7 +56,7 @@ export function UnitsTable({ units }: { units: Unit[] }) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-navy">Unidades Escolares</h1>
+          <h1 className="page-title">Unidades Escolares</h1>
           <p className="text-slate text-sm mt-1">Gerencie as unidades da rede.</p>
         </div>
         {canEdit && (
@@ -82,15 +82,15 @@ export function UnitsTable({ units }: { units: Unit[] }) {
       </div>
 
       {/* Table */}
-      <div className="rounded-lg border border-border bg-white shadow-sm overflow-hidden">
+      <div className="rounded-xl border border-areia-escura bg-white shadow-[0_1px_2px_rgb(20_29_56/4%)] overflow-hidden">
         <Table>
           <TableHeader>
-            <TableRow className="bg-gray-50">
-              <TableHead className="font-semibold text-navy">Nome</TableHead>
-              <TableHead className="font-semibold text-navy">Código</TableHead>
-              <TableHead className="font-semibold text-navy">Endereço</TableHead>
-              <TableHead className="font-semibold text-navy">Status</TableHead>
-              {canEdit && <TableHead className="font-semibold text-navy text-right">Ações</TableHead>}
+            <TableRow className="bg-areia hover:bg-areia">
+              <TableHead>Nome</TableHead>
+              <TableHead>Código</TableHead>
+              <TableHead>Endereço</TableHead>
+              <TableHead>Status</TableHead>
+              {canEdit && <TableHead className="text-right">Ações</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>

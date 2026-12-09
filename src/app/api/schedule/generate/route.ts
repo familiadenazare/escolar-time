@@ -3,6 +3,7 @@ import { requireEditor } from '@/lib/auth/api'
 import { run, tx } from '@/lib/db'
 import { insertScheduleEntries } from '@/lib/schedule-edit'
 import { generateSchedule } from '@/engine/index'
+import { getSelectedYear } from '@/lib/academic-year'
 
 // O solver tem timeout interno de 25s; damos folga para carga + otimização.
 export const maxDuration = 60
@@ -19,6 +20,8 @@ export async function POST(request: NextRequest) {
     baselineWeight?: number
     /** Vigência das grades; null = grades sem vigência; ausente = a mais recente. */
     vigencia?: string | null
+    /** Ano letivo das turmas; ausente = o ano escolhido no menu. */
+    academicYear?: number
   }
   try {
     body = await request.json()
@@ -27,6 +30,12 @@ export async function POST(request: NextRequest) {
   }
 
   const { name, baselineScheduleId, baselineWeight } = body
+  // O horário é do ano letivo da tela de geração (o ano escolhido no menu).
+  const selected = await getSelectedYear(tenantId)
+  const academicYear =
+    Number.isInteger(body.academicYear) && selected.years.some((y) => y.year === body.academicYear)
+      ? (body.academicYear as number)
+      : selected.year
   const vigencia =
     body.vigencia === undefined ? undefined : body.vigencia?.trim() ? body.vigencia.trim() : null
 
@@ -38,9 +47,9 @@ export async function POST(request: NextRequest) {
   try {
     const [created] = await run<{ id: string }>(
       user.id,
-      `INSERT INTO generated_schedules (tenant_id, name, status, created_by, baseline_weight)
-       VALUES ($1, $2, 'GENERATING', $3, $4) RETURNING id`,
-      [tenantId, name.trim(), user.id, baselineWeight ?? 0.7],
+      `INSERT INTO generated_schedules (tenant_id, name, status, created_by, baseline_weight, academic_year)
+       VALUES ($1, $2, 'GENERATING', $3, $4, $5) RETURNING id`,
+      [tenantId, name.trim(), user.id, baselineWeight ?? 0.7, academicYear],
     )
     scheduleId = created.id
   } catch {
@@ -62,6 +71,7 @@ export async function POST(request: NextRequest) {
       baselineScheduleId,
       baselineWeight: baselineWeight ?? 0.7,
       vigencia,
+      academicYear,
     })
 
     if (result.status === 'INFEASIBLE') {

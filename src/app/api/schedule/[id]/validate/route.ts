@@ -30,7 +30,8 @@ export async function POST(
       parsed.data.entries,
       loaded.schedule.config_snapshot?.baselineScheduleId ?? undefined,
       loaded.schedule.baseline_weight,
-      await scheduleVigencia(loaded.schedule)
+      await scheduleVigencia(loaded.schedule),
+      loaded.schedule.academic_year ?? undefined
     )
     return NextResponse.json(result)
   } catch (err) {

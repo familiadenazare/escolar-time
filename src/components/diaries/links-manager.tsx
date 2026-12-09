@@ -72,7 +72,7 @@ export function LinksManager({ links: initial, options }: { links: EmLinkRow[]; 
           <ArrowLeft className="h-4 w-4" /> Verificação de diários
         </Link>
         <p className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-ocre-dark">Diários</p>
-        <h1 className="text-3xl text-navy">Vínculos com o Escolar</h1>
+        <h1 className="page-title">Vínculos com o Escolar</h1>
         <p className="mt-1 max-w-3xl text-sm text-slate">
           O robô lê os diários no Escolar Manager com os nomes de lá. Aqui cada nome é ligado, uma vez, à turma,
           disciplina ou professor daqui. Os nomes que batiam sem dúvida já foram ligados sozinhos (marcados com

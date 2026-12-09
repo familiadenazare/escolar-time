@@ -30,7 +30,6 @@ type ClassGroup = {
   id: string
   name: string
   shift: string
-  year: number
   active: boolean
   school_units: { id: string; name: string }[]
   regente: { name: string } | { name: string }[] | null
@@ -46,6 +45,8 @@ type Unit = { id: string; name: string }
 interface ClassesTableProps {
   classes: ClassGroup[]
   units: Unit[]
+  /** Ano letivo aberto no menu: a lista mostra só as turmas dele. */
+  academicYear: number
 }
 
 const selectClassName = cn(
@@ -53,7 +54,7 @@ const selectClassName = cn(
   'transition-colors outline-none focus-visible:border-ring'
 )
 
-export function ClassesTable({ classes, units }: ClassesTableProps) {
+export function ClassesTable({ classes, units, academicYear }: ClassesTableProps) {
   const canEdit = useCanEdit()
   const [search, setSearch] = useState('')
   const [unitFilter, setUnitFilter] = useState('')
@@ -84,8 +85,10 @@ export function ClassesTable({ classes, units }: ClassesTableProps) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-navy">Turmas</h1>
-          <p className="text-slate text-sm mt-1">Gerencie as turmas da rede.</p>
+          <h1 className="page-title">Turmas</h1>
+          <p className="text-slate text-sm mt-1">
+            Turmas do ano letivo de <b className="text-navy">{academicYear}</b>. Para ver outro ano, troque no menu.
+          </p>
         </div>
         {canEdit && (
           <Link
@@ -124,26 +127,32 @@ export function ClassesTable({ classes, units }: ClassesTableProps) {
       </div>
 
       {/* Table */}
-      <div className="rounded-lg border border-border bg-white shadow-sm overflow-hidden">
+      <div className="rounded-xl border border-areia-escura bg-white shadow-[0_1px_2px_rgb(20_29_56/4%)] overflow-hidden">
         <Table>
           <TableHeader>
-            <TableRow className="bg-gray-50">
-              <TableHead className="font-semibold text-navy">Nome</TableHead>
-              <TableHead className="font-semibold text-navy">Unidade Escolar</TableHead>
-              <TableHead className="font-semibold text-navy">Regente</TableHead>
-              <TableHead className="font-semibold text-navy">Turno</TableHead>
-              <TableHead className="font-semibold text-navy">Ano</TableHead>
-              <TableHead className="font-semibold text-navy">Status</TableHead>
-              {canEdit && <TableHead className="font-semibold text-navy text-right">Ações</TableHead>}
+            <TableRow className="bg-areia hover:bg-areia">
+              <TableHead>Nome</TableHead>
+              <TableHead>Unidade Escolar</TableHead>
+              <TableHead>Regente</TableHead>
+              <TableHead>Turno</TableHead>
+              <TableHead>Status</TableHead>
+              {canEdit && <TableHead className="text-right">Ações</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={canEdit ? 7 : 6} className="text-center py-12 text-slate">
-                  {search || unitFilter
-                    ? 'Nenhuma turma encontrada para os filtros selecionados.'
-                    : 'Nenhuma turma cadastrada.'}
+                <TableCell colSpan={canEdit ? 6 : 5} className="text-center py-12 text-slate">
+                  {search || unitFilter ? (
+                    'Nenhuma turma encontrada para os filtros selecionados.'
+                  ) : (
+                    <>
+                      Nenhuma turma em {academicYear}.{' '}
+                      <Link href="/dashboard/years" className="font-semibold text-navy underline">
+                        Copiar as turmas de outro ano
+                      </Link>
+                    </>
+                  )}
                 </TableCell>
               </TableRow>
             ) : (
@@ -159,7 +168,6 @@ export function ClassesTable({ classes, units }: ClassesTableProps) {
                       {SHIFT_LABELS[classGroup.shift] ?? classGroup.shift}
                     </span>
                   </TableCell>
-                  <TableCell className="text-slate">{classGroup.year}</TableCell>
                   <TableCell>
                     <Badge
                       className={

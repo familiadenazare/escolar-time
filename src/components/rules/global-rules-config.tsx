@@ -608,7 +608,7 @@ export function GlobalRulesConfig({ rules }: GlobalRulesConfigProps) {
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-navy">Regras Globais de Geração</h1>
+          <h1 className="page-title">Regras Globais de Geração</h1>
           <p className="text-slate text-sm mt-1">
             Configure as regras que orientam o algoritmo na geração dos horários.
           </p>

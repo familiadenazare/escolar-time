@@ -205,7 +205,7 @@ export function HistoryView({ entries, users, filters, page, hasMore, error }: H
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Histórico</h1>
+        <h1 className="page-title">Histórico</h1>
         <p className="text-slate text-sm mt-1">
           Tudo o que foi criado, alterado ou excluído no sistema, e por quem.
         </p>

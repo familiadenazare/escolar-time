@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getEditorProfile } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { GridForm } from '@/components/grids/grid-form'
+import { getSelectedYear } from '@/lib/academic-year'
 
 async function loadVigencias(tenantId: string) {
   const rows = await db.query<{ vigencia: string }>(
@@ -29,6 +30,7 @@ export default async function EditGridPage({ params }: EditGridPageProps) {
   if (!editor) redirect('/dashboard/grids')
 
   const { id } = await params
+  const { year } = await getSelectedYear(editor.tenant_id)
   const [grid, classGroups, vigencias] = await Promise.all([
     db.one<{
       id: string
@@ -55,8 +57,11 @@ export default async function EditGridPage({ params }: EditGridPageProps) {
       `SELECT cg.id, cg.name, json_build_object('id', su.id, 'name', su.name) AS school_units
          FROM class_groups cg JOIN school_units su ON su.id = cg.school_unit_id
         WHERE cg.tenant_id = $1 AND cg.active
+          AND (cg.year = coalesce((SELECT c2.year FROM time_grids g2 JOIN class_groups c2 ON c2.id = g2.class_group_id
+                                    WHERE g2.id = $2), $3)
+               OR cg.id = (SELECT class_group_id FROM time_grids WHERE id = $2))
         ORDER BY cg.name`,
-      [editor.tenant_id],
+      [editor.tenant_id, id, year],
     ),
     loadVigencias(editor.tenant_id),
   ])
@@ -78,7 +83,7 @@ export default async function EditGridPage({ params }: EditGridPageProps) {
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Editar Grade Horária</h1>
+        <h1 className="page-title">Editar Grade Horária</h1>
         <p className="text-slate text-sm mt-1">
           Atualize os horários de aulas e intervalos por dia da semana.
         </p>

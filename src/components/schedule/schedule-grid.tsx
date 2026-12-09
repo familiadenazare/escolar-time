@@ -1771,7 +1771,7 @@ export function ScheduleGrid({ schedule, entries, grids }: Props) {
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
-            <h1 className="text-2xl font-bold text-navy">{schedule.name}</h1>
+            <h1 className="page-title">{schedule.name}</h1>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-xs text-slate">

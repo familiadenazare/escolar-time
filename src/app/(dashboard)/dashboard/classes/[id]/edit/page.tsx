@@ -3,6 +3,7 @@ import { getEditorProfile } from '@/lib/auth/session'
 import { db } from '@/lib/db'
 import { listActiveTeachers, listActiveUnits } from '@/lib/queries'
 import { ClassForm } from '@/components/classes/class-form'
+import { listAcademicYears } from '@/lib/academic-year'
 
 export default async function EditClassPage({
   params,
@@ -14,7 +15,7 @@ export default async function EditClassPage({
 
   const { id } = await params
 
-  const [classGroup, units, teachers] = await Promise.all([
+  const [classGroup, units, teachers, years] = await Promise.all([
     db.one<{
       id: string
       name: string
@@ -30,6 +31,7 @@ export default async function EditClassPage({
     ),
     listActiveUnits(editor.tenant_id),
     listActiveTeachers(editor.tenant_id),
+    listAcademicYears(editor.tenant_id),
   ])
 
   if (!classGroup) notFound()
@@ -37,10 +39,16 @@ export default async function EditClassPage({
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Editar Turma</h1>
+        <h1 className="page-title">Editar Turma</h1>
         <p className="text-slate text-sm mt-1">Altere os dados da turma.</p>
       </div>
-      <ClassForm initialData={classGroup} units={units} teachers={teachers} />
+      <ClassForm
+        initialData={classGroup}
+        units={units}
+        teachers={teachers}
+        years={years.map((y) => y.year)}
+        defaultYear={classGroup.year}
+      />
     </div>
   )
 }

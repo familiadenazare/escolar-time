@@ -22,7 +22,7 @@ export default async function EditTeacherPage({
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-navy">Editar Professor</h1>
+        <h1 className="page-title">Editar Professor</h1>
         <p className="text-slate text-sm mt-1">Altere os dados do professor.</p>
       </div>
       <TeacherForm initialData={teacher} />
