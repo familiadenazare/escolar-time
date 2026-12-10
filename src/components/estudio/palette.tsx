@@ -1,8 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
-import { AlertTriangle, CheckCircle2, GripVertical, Inbox } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, GripVertical, Inbox, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { StudioAssignment, StudioUnassigned } from './model'
 import { tint } from './blocks'
@@ -18,6 +17,7 @@ export function Palette({
   compact,
   armed,
   onArm,
+  onEdit,
 }: {
   title: string
   items: PaletteItem[]
@@ -29,6 +29,8 @@ export function Palette({
   /** Disciplina "armada" por clique: o próximo clique numa célula a coloca. */
   armed?: string | null
   onArm?: (assignmentId: string | null) => void
+  /** Abre o card de professor e carga da disciplina (class_subjects.id) sem sair do Estúdio. */
+  onEdit?: (classSubjectId: string) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'palette', data: { kind: 'palette' }, disabled: !dragging })
   const total = items.reduce((n, i) => n + i.a.weekly, 0)
@@ -65,19 +67,23 @@ export function Palette({
 
       <ul className={cn('flex gap-1.5', compact ? 'flex-row flex-wrap' : 'flex-col')}>
         {items.map((it) => (
-          <PaletteChip key={it.a.id} item={it} canEdit={canEdit} compact={compact} armed={armed === it.a.id} onArm={onArm} />
+          <PaletteChip key={it.a.id} item={it} canEdit={canEdit} compact={compact} armed={armed === it.a.id} onArm={onArm} onEdit={onEdit} />
         ))}
         {unassigned.map((u) => (
-          <li
-            key={u.classSubjectId}
-            className={cn('flex items-center gap-2 rounded-md border border-dashed border-amarelo/60 bg-amarelo/5 px-2 py-1.5 text-xs text-amarelo', compact && 'w-auto')}
-            title="Sem professor: atribua em Cadastros e Atribuições"
-          >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">
-              {u.subjectName} <span className="opacity-80">· sem professor</span>
-            </span>
-            <Link href="/dashboard/cadastros" className="shrink-0 underline">atribuir</Link>
+          <li key={u.classSubjectId} className={cn(compact && 'w-auto')}>
+            <button
+              type="button"
+              disabled={!canEdit || !onEdit}
+              onClick={() => onEdit?.(u.classSubjectId)}
+              className="flex w-full items-center gap-2 rounded-md border border-dashed border-amarelo/60 bg-amarelo/5 px-2 py-1.5 text-left text-xs text-amarelo transition enabled:cursor-pointer enabled:hover:border-amarelo enabled:hover:bg-amarelo/10"
+              title={canEdit ? 'Clique para escolher o professor e a carga' : 'Sem professor'}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1 truncate">
+                {u.subjectName} <span className="opacity-80">· {u.weekly} aulas · sem professor</span>
+              </span>
+              {canEdit && <span className="shrink-0 font-semibold underline">atribuir</span>}
+            </button>
           </li>
         ))}
       </ul>
@@ -85,7 +91,7 @@ export function Palette({
   )
 }
 
-function PaletteChip({ item, canEdit, compact, armed, onArm }: { item: PaletteItem; canEdit: boolean; compact?: boolean; armed: boolean; onArm?: (id: string | null) => void }) {
+function PaletteChip({ item, canEdit, compact, armed, onArm, onEdit }: { item: PaletteItem; canEdit: boolean; compact?: boolean; armed: boolean; onArm?: (id: string | null) => void; onEdit?: (classSubjectId: string) => void }) {
   const { a, placed, subtitle } = item
   const remaining = a.weekly - placed
   const done = remaining <= 0
@@ -126,6 +132,21 @@ function PaletteChip({ item, canEdit, compact, armed, onArm }: { item: PaletteIt
       <span className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums', done ? 'bg-verde/15 text-verde' : 'bg-white/80 text-marinho')}>
         {placed}/{a.weekly}
       </span>
+      {canEdit && onEdit && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onEdit(a.classSubjectId)
+          }}
+          className="shrink-0 rounded p-0.5 text-marinho/50 hover:bg-white hover:text-marinho"
+          title="Professor e carga desta disciplina"
+          aria-label={`Editar ${a.subjectName}`}
+        >
+          <Pencil className="h-3 w-3" />
+        </button>
+      )}
     </li>
   )
 }

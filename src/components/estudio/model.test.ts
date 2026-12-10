@@ -52,13 +52,14 @@ function cls(id: string, name: string, slots: StudioSlot[], homeroom?: { id: str
 const data: StudioData = {
   classes: [cls('A', '1º A', grid('A')), cls('B', '1º B', grid('B', 25), { id: 'ana', name: 'Ana' })],
   assignments: [
-    { id: 'mat-A', classId: 'A', subjectId: 'mat', subjectName: 'Matemática', subjectColor: null, teacherId: 'ana', teacherName: 'Ana', weekly: 2, allowDouble: false, groupKey: null },
-    { id: 'por-A', classId: 'A', subjectId: 'por', subjectName: 'Português', subjectColor: null, teacherId: 'bia', teacherName: 'Bia', weekly: 1, allowDouble: false, groupKey: null },
-    { id: 'mat-B', classId: 'B', subjectId: 'mat', subjectName: 'Matemática', subjectColor: null, teacherId: 'ana', teacherName: 'Ana', weekly: 1, allowDouble: false, groupKey: null },
-    { id: 'ing-A', classId: 'A', subjectId: 'ing', subjectName: 'Inglês', subjectColor: null, teacherId: 'cid', teacherName: 'Cid', weekly: 1, allowDouble: false, groupKey: 'ing' },
-    { id: 'ing-B', classId: 'B', subjectId: 'ing', subjectName: 'Inglês', subjectColor: null, teacherId: 'cid', teacherName: 'Cid', weekly: 1, allowDouble: false, groupKey: 'ing' },
+    { id: 'mat-A', classSubjectId: 'cs-mat-A', classId: 'A', subjectId: 'mat', subjectName: 'Matemática', subjectColor: null, teacherId: 'ana', teacherName: 'Ana', weekly: 2, allowDouble: false, groupKey: null },
+    { id: 'por-A', classSubjectId: 'cs-por-A', classId: 'A', subjectId: 'por', subjectName: 'Português', subjectColor: null, teacherId: 'bia', teacherName: 'Bia', weekly: 1, allowDouble: false, groupKey: null },
+    { id: 'mat-B', classSubjectId: 'cs-mat-B', classId: 'B', subjectId: 'mat', subjectName: 'Matemática', subjectColor: null, teacherId: 'ana', teacherName: 'Ana', weekly: 1, allowDouble: false, groupKey: null },
+    { id: 'ing-A', classSubjectId: 'cs-ing-A', classId: 'A', subjectId: 'ing', subjectName: 'Inglês', subjectColor: null, teacherId: 'cid', teacherName: 'Cid', weekly: 1, allowDouble: false, groupKey: 'ing' },
+    { id: 'ing-B', classSubjectId: 'cs-ing-B', classId: 'B', subjectId: 'ing', subjectName: 'Inglês', subjectColor: null, teacherId: 'cid', teacherName: 'Cid', weekly: 1, allowDouble: false, groupKey: 'ing' },
   ],
   unassigned: [],
+  teachers: [],
   constraints: [
     { id: 'c1', teacherId: 'bia', type: 'AVOID_DAY', priority: 'MANDATORY', weight: 1, daysOfWeek: [2] },
     { id: 'c2', teacherId: 'ana', type: 'UNAVAILABLE_SLOT', priority: 'PREFERRED', weight: 1, daysOfWeek: [1], slotOrder: 1 },

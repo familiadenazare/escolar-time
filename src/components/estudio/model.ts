@@ -39,6 +39,8 @@ export type StudioClass = {
 
 export type StudioAssignment = {
   id: string
+  /** class_subjects.id: para editar carga e professor sem sair do Estúdio. */
+  classSubjectId: string
   classId: string
   subjectId: string
   subjectName: string
@@ -51,15 +53,19 @@ export type StudioAssignment = {
 }
 
 /** Disciplina da turma ainda sem professor: aparece na paleta, mas não pode ser colocada. */
-export type StudioUnassigned = { classSubjectId: string; classId: string; subjectName: string; subjectColor: string | null; weekly: number }
+export type StudioUnassigned = { classSubjectId: string; classId: string; subjectId: string; subjectName: string; subjectColor: string | null; weekly: number }
 
 export type StudioConstraint = EngineConstraint & { teacherId: string }
+
+/** Professor ativo, com a carga no ano e as disciplinas vinculadas (para atribuir no Estúdio). */
+export type StudioTeacher = { id: string; name: string; load: number; maxWeekly: number | null; subjectIds: string[] }
 
 export type StudioData = {
   classes: StudioClass[]
   assignments: StudioAssignment[]
   unassigned: StudioUnassigned[]
   constraints: StudioConstraint[]
+  teachers: StudioTeacher[]
 }
 
 /** Uma aula colocada no rascunho. `id` é só do navegador (o banco regrava tudo a cada salvamento). */
