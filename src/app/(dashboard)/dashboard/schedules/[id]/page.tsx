@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { db } from '@/lib/db'
 import { requireProfile } from '@/lib/auth/session'
 import { ScheduleGrid } from '@/components/schedule/schedule-grid'
@@ -47,6 +47,8 @@ export default async function ScheduleDetailPage({ params }: Props) {
   )
 
   if (!schedule) notFound()
+  // Rascunho do Estúdio: a tela dele é outra.
+  if (schedule.status === 'DRAFT') redirect(`/dashboard/estudio/${id}`)
 
   if (schedule.status === 'FAILED') {
     const errors = Array.isArray(schedule.violations)

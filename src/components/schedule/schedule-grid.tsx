@@ -1,30 +1,17 @@
 'use client'
 
-import { useState, useMemo, useEffect, type ReactNode } from 'react'
+import { useState, useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import {
-  Lock,
-  ArrowLeft,
-  AlertTriangle,
-  ChevronDown,
-  Pencil,
-  Undo2,
-  X,
-  ShieldCheck,
-  Save,
-  Archive,
-  CheckCircle2,
-} from 'lucide-react'
+import { Lock, ArrowLeft, AlertTriangle, ChevronDown, PencilRuler, Archive } from 'lucide-react'
 import { toast } from 'sonner'
 import { useCanEdit } from '@/components/auth/can-edit'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import type { SolutionValidationResult } from '@/engine/solution-validator'
 import {
   findTeacherClashes,
   overlaps,
@@ -33,13 +20,6 @@ import {
   type TimedItem,
 } from '@/engine/time'
 import { buildSegments, groupBands, layoutColumn, type Segment } from './time-rows'
-import {
-  cellKey,
-  changedCells,
-  swapCells,
-  toPlacedLessons,
-  type CellRef,
-} from './edit-swap'
 
 // ─── Types from Supabase join ──────────────────────────────────────────────
 
@@ -545,60 +525,7 @@ function GridTable({
 
 // ─── Class view ───────────────────────────────────────────────────────────────
 
-type EditHandlers = {
-  selected: CellRef | null
-  /** Células alteradas em relação ao original. */
-  changed: Set<string>
-  /** Células apontadas pela última validação. */
-  flagged: Set<string>
-  onCellClick: (cell: CellRef) => void
-}
-
-/** Envolve a célula para torná-la clicável no modo edição. */
-function EditableCell({
-  cell,
-  edit,
-  children,
-}: {
-  cell: CellRef
-  edit: EditHandlers
-  children: ReactNode
-}) {
-  const k = cellKey(cell)
-  const isSelected = edit.selected != null && cellKey(edit.selected) === k
-  const isFlagged = edit.flagged.has(k)
-  const isChanged = edit.changed.has(k)
-  return (
-    <button
-      type="button"
-      onClick={() => edit.onCellClick(cell)}
-      className={cn(
-        'relative block w-full h-full text-left rounded-sm cursor-pointer transition-shadow',
-        'hover:ring-2 hover:ring-navy/30',
-        isFlagged && 'ring-2 ring-red-500',
-        isSelected && 'ring-2 ring-navy ring-offset-1'
-      )}
-    >
-      {children}
-      {isChanged && (
-        <span
-          className="absolute bottom-1 right-1 h-2 w-2 rounded-full bg-ocre"
-          title="Alterado nesta edição"
-        />
-      )}
-    </button>
-  )
-}
-
-function ClassView({
-  entries,
-  grids,
-  edit,
-}: {
-  entries: EntryRow[]
-  grids: ClassGrid[]
-  edit?: EditHandlers
-}) {
+function ClassView({ entries, grids }: { entries: EntryRow[]; grids: ClassGrid[] }) {
   const classGroups = useMemo(() => {
     const map = new Map<string, string>()
     for (const e of entries) {
@@ -616,7 +543,7 @@ function ClassView({
   )
   const slots = useMemo(() => selectedGrid?.slots ?? [], [selectedGrid])
 
-  // chave: "slotId:dia" — pode haver mais de uma aula na célula durante a edição (choque)
+  // chave: "slotId:dia" — pode haver mais de uma aula na célula (choque)
   const lookup = useMemo(() => {
     const m = new Map<string, EntryRow[]>()
     for (const e of entries) {
@@ -688,15 +615,7 @@ function ClassView({
               </div>
             )
           }
-          if (!edit) return content
-          return (
-            <EditableCell
-              cell={{ classGroupId: selectedClass, day, order: slot.slot_order }}
-              edit={edit}
-            >
-              {content}
-            </EditableCell>
-          )
+          return content
         }}
       />
     </div>
@@ -1369,211 +1288,6 @@ const TAB_LABELS = {
   slot: 'Por Horário',
 } as const
 
-// ─── Edição manual ────────────────────────────────────────────────────────────
-
-type EditMode = 'replace' | 'copy'
-
-const EDIT_MODE_LABEL: Record<EditMode, string> = {
-  replace: 'Editar e excluir o original',
-  copy: 'Editar e manter o original',
-}
-
-function EditModeDialog({
-  onChoose,
-  onClose,
-}: {
-  onChoose: (mode: EditMode) => void
-  onClose: () => void
-}) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-navy/40 p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="w-full max-w-md rounded-lg bg-white shadow-xl p-6 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div>
-          <h2 className="text-lg font-semibold text-navy">Editar horário</h2>
-          <p className="text-sm text-slate mt-1">
-            Clique em duas aulas da mesma turma para trocá-las de lugar. Ao terminar, valide as
-            edições — só é possível salvar um horário sem violações obrigatórias.
-          </p>
-        </div>
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={() => onChoose('replace')}
-            className="w-full text-left rounded-md border border-border p-3 hover:border-navy hover:bg-navy/5 cursor-pointer"
-          >
-            <p className="text-sm font-medium text-navy">{EDIT_MODE_LABEL.replace}</p>
-            <p className="text-xs text-slate mt-0.5">
-              O horário editado substitui este. O original sai da lista e fica no histórico de
-              apagados.
-            </p>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChoose('copy')}
-            className="w-full text-left rounded-md border border-border p-3 hover:border-navy hover:bg-navy/5 cursor-pointer"
-          >
-            <p className="text-sm font-medium text-navy">{EDIT_MODE_LABEL.copy}</p>
-            <p className="text-xs text-slate mt-0.5">
-              O horário editado é salvo como um novo horário. Este continua como está.
-            </p>
-          </button>
-        </div>
-        <div className="flex justify-end">
-          <Button variant="ghost" size="sm" onClick={onClose} className="cursor-pointer">
-            Cancelar
-          </Button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function EditToolbar({
-  mode,
-  changedCount,
-  canUndo,
-  validating,
-  saving,
-  canSave,
-  copyName,
-  onCopyNameChange,
-  onUndo,
-  onDiscard,
-  onValidate,
-  onSave,
-}: {
-  mode: EditMode
-  changedCount: number
-  canUndo: boolean
-  validating: boolean
-  saving: boolean
-  canSave: boolean
-  copyName: string
-  onCopyNameChange: (v: string) => void
-  onUndo: () => void
-  onDiscard: () => void
-  onValidate: () => void
-  onSave: () => void
-}) {
-  return (
-    <div className="sticky top-0 z-30 rounded-lg border border-navy/20 bg-white shadow-sm p-3 flex flex-wrap items-center gap-3">
-      <div className="flex items-center gap-2 mr-auto">
-        <Pencil className="h-4 w-4 text-navy" />
-        <div>
-          <p className="text-sm font-semibold text-navy">Modo edição — {EDIT_MODE_LABEL[mode]}</p>
-          <p className="text-xs text-slate">
-            {changedCount === 0
-              ? 'Clique numa aula e depois em outra (ou num horário vago) da mesma turma.'
-              : `${changedCount} célula(s) alterada(s).`}
-          </p>
-        </div>
-      </div>
-      {mode === 'copy' && (
-        <input
-          value={copyName}
-          onChange={(e) => onCopyNameChange(e.target.value)}
-          placeholder="Nome do novo horário"
-          className="rounded-md border border-input bg-background px-2.5 py-1 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-ring"
-        />
-      )}
-      <Button variant="ghost" size="sm" onClick={onUndo} disabled={!canUndo} className="cursor-pointer">
-        <Undo2 /> Desfazer
-      </Button>
-      <Button variant="ghost" size="sm" onClick={onDiscard} className="cursor-pointer">
-        <X /> Descartar
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onValidate}
-        disabled={validating || saving}
-        className="cursor-pointer"
-      >
-        <ShieldCheck /> {validating ? 'Validando…' : 'Validar edições'}
-      </Button>
-      <Button
-        size="sm"
-        onClick={onSave}
-        disabled={!canSave || saving}
-        title={canSave ? undefined : 'Valide as edições sem violações obrigatórias para salvar.'}
-        className="bg-navy hover:bg-navy-light text-white cursor-pointer"
-      >
-        <Save /> {saving ? 'Salvando…' : 'Salvar'}
-      </Button>
-    </div>
-  )
-}
-
-function ValidationPanel({ result }: { result: SolutionValidationResult }) {
-  const [showSoft, setShowSoft] = useState(false)
-  const hard = result.hardViolations
-  return (
-    <div
-      className={cn(
-        'rounded-md border p-4 space-y-2',
-        result.valid ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'
-      )}
-    >
-      <div className="flex items-center gap-2 flex-wrap">
-        {result.valid ? (
-          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-        ) : (
-          <AlertTriangle className="h-4 w-4 text-red-600" />
-        )}
-        <p className={cn('text-sm font-semibold', result.valid ? 'text-emerald-800' : 'text-red-700')}>
-          {result.valid
-            ? 'Horário válido — nenhuma regra obrigatória violada.'
-            : `${hard.length} violação(ões) obrigatória(s) — corrija antes de salvar.`}
-        </p>
-        <ScoreBadge score={result.score} />
-      </div>
-      {hard.length > 0 && (
-        <ul className="space-y-0.5 max-h-60 overflow-y-auto">
-          {hard.map((v, i) => (
-            <li key={i} className="text-xs text-red-700">
-              • {v.description}
-            </li>
-          ))}
-        </ul>
-      )}
-      {result.softViolations.length > 0 && (
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowSoft((s) => !s)}
-            className="text-xs text-amber-800 underline cursor-pointer"
-          >
-            {result.softViolations.length} preferência(s) não atendida(s) — não bloqueiam o salvamento
-          </button>
-          {showSoft && (
-            <ul className="mt-1 space-y-0.5 max-h-48 overflow-y-auto">
-              {result.softViolations.map((v, i) => (
-                <li key={i} className="text-xs text-amber-800">
-                  • {v.description}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
 function DeletedBanner({ schedule }: { schedule: ScheduleInfo }) {
   if (!schedule.deleted_at) return null
   const when = format(new Date(schedule.deleted_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })
@@ -1605,157 +1319,30 @@ export function ScheduleGrid({ schedule, entries, grids }: Props) {
   const canEdit = useCanEdit()
   const router = useRouter()
   const [tab, setTab] = useState<keyof typeof TAB_LABELS>('class')
+  const [opening, setOpening] = useState(false)
 
   const isDeleted = !!schedule.deleted_at
-  const [showModeDialog, setShowModeDialog] = useState(false)
-  const [editMode, setEditMode] = useState<EditMode | null>(null)
-  const [draft, setDraft] = useState<EntryRow[]>(entries)
-  const [history, setHistory] = useState<EntryRow[][]>([])
-  const [selected, setSelected] = useState<CellRef | null>(null)
-  const [validation, setValidation] = useState<SolutionValidationResult | null>(null)
-  const [validating, setValidating] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [copyName, setCopyName] = useState(`${schedule.name} (editado)`)
 
-  const editing = editMode !== null
-  const shown = editing ? draft : entries
-
-  const changed = useMemo(
-    () => (editing ? changedCells(entries, draft, grids) : new Set<string>()),
-    [editing, entries, draft, grids]
-  )
-  const flagged = useMemo(() => {
-    const s = new Set<string>()
-    for (const v of validation?.hardViolations ?? []) {
-      for (const c of v.cells) s.add(cellKey({ classGroupId: c.classGroupId, day: c.day, order: c.slotOrder }))
-    }
-    return s
-  }, [validation])
-
-  // Avisa antes de sair da página com edições não salvas.
-  const dirty = editing && changed.size > 0
-  useEffect(() => {
-    if (!dirty) return
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [dirty])
-
-  function startEditing(mode: EditMode) {
-    setShowModeDialog(false)
-    setEditMode(mode)
-    setDraft(entries)
-    setHistory([])
-    setSelected(null)
-    setValidation(null)
-    setTab('class')
-  }
-
-  function stopEditing() {
-    setEditMode(null)
-    setDraft(entries)
-    setHistory([])
-    setSelected(null)
-    setValidation(null)
-  }
-
-  function handleDiscard() {
-    if (dirty && !confirm('Descartar todas as alterações desta edição?')) return
-    stopEditing()
-  }
-
-  function handleUndo() {
-    const prev = history[history.length - 1]
-    if (!prev) return
-    setDraft(prev)
-    setHistory((h) => h.slice(0, -1))
-    setSelected(null)
-    setValidation(null)
-  }
-
-  function handleCellClick(cell: CellRef) {
-    if (!selected || selected.classGroupId !== cell.classGroupId) {
-      setSelected(cell)
-      return
-    }
-    if (cellKey(selected) === cellKey(cell)) {
-      setSelected(null)
-      return
-    }
-    const r = swapCells(draft, grids, selected, cell)
-    setSelected(null)
-    if (!r.ok) {
-      toast.error(r.error)
-      return
-    }
-    if (r.entries === draft) return
-    setHistory((h) => [...h, draft])
-    setDraft(r.entries)
-    setValidation(null) // qualquer mudança exige validar de novo
-  }
-
-  async function handleValidate() {
-    setValidating(true)
+  // "Editar" abre uma cópia no Estúdio: lá se arrasta as aulas, com os choques ao vivo,
+  // e ao publicar dá para substituir este horário ou manter os dois.
+  async function openInStudio() {
+    setOpening(true)
     try {
-      const res = await fetch(`/api/schedule/${schedule.id}/validate`, {
+      const res = await fetch('/api/estudio', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entries: toPlacedLessons(draft) }),
+        body: JSON.stringify({ name: `${schedule.name} (ajustes)`, fromScheduleId: schedule.id }),
       })
       const data = await res.json()
       if (!res.ok) {
-        toast.error(data.error ?? 'Erro ao validar.')
+        toast.error(data.error ?? 'Erro ao abrir no Estúdio.')
         return
       }
-      const result = data as SolutionValidationResult
-      setValidation(result)
-      if (result.valid) toast.success('Horário válido. Já pode salvar.')
-      else toast.error(`${result.hardViolations.length} violação(ões) obrigatória(s).`)
+      router.push(`/dashboard/estudio/${data.id}`)
     } catch {
       toast.error('Erro de conexão.')
     } finally {
-      setValidating(false)
-    }
-  }
-
-  async function handleSave() {
-    if (!editMode || !validation?.valid) return
-    if (
-      editMode === 'replace' &&
-      !confirm('Salvar a edição e mover o horário original para o histórico de apagados?')
-    ) {
-      return
-    }
-    setSaving(true)
-    try {
-      const res = await fetch(`/api/schedule/${schedule.id}/save-edit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: editMode,
-          name: editMode === 'copy' ? copyName.trim() || undefined : undefined,
-          entries: toPlacedLessons(draft),
-        }),
-      })
-      const data = await res.json()
-      if (res.status === 422 && data.validation) {
-        setValidation(data.validation)
-        toast.error(data.error)
-        return
-      }
-      if (!res.ok) {
-        toast.error(data.error ?? 'Erro ao salvar.')
-        return
-      }
-      if (data.warning) toast.warning(data.warning)
-      toast.success('Horário editado salvo.')
-      setEditMode(null) // libera o aviso de saída antes de navegar
-      router.push(`/dashboard/schedules/${data.scheduleId}`)
-      router.refresh()
-    } catch {
-      toast.error('Erro de conexão.')
-    } finally {
-      setSaving(false)
+      setOpening(false)
     }
   }
 
@@ -1780,44 +1367,22 @@ export function ScheduleGrid({ schedule, entries, grids }: Props) {
             <ScoreBadge score={schedule.score} />
           </div>
         </div>
-        {canEdit && !isDeleted && !editing && (
+        {canEdit && !isDeleted && (
           <Button
             variant="outline"
-            onClick={() => setShowModeDialog(true)}
+            onClick={openInStudio}
+            disabled={opening}
             className="cursor-pointer"
+            title="Abre uma cópia deste horário no Estúdio para ajustar arrastando as aulas"
           >
-            <Pencil /> Editar horário
+            <PencilRuler /> {opening ? 'Abrindo…' : 'Ajustar no Estúdio'}
           </Button>
         )}
       </div>
 
       <DeletedBanner schedule={schedule} />
 
-      {showModeDialog && (
-        <EditModeDialog onChoose={startEditing} onClose={() => setShowModeDialog(false)} />
-      )}
-
-      {editing ? (
-        <>
-          <EditToolbar
-            mode={editMode}
-            changedCount={changed.size}
-            canUndo={history.length > 0}
-            validating={validating}
-            saving={saving}
-            canSave={!!validation?.valid}
-            copyName={copyName}
-            onCopyNameChange={setCopyName}
-            onUndo={handleUndo}
-            onDiscard={handleDiscard}
-            onValidate={handleValidate}
-            onSave={handleSave}
-          />
-          {validation && <ValidationPanel result={validation} />}
-        </>
-      ) : (
-        <QualityPanel schedule={schedule} />
-      )}
+      <QualityPanel schedule={schedule} />
 
       {/* Tabs */}
       <div className="flex border-b border-border">
@@ -1833,27 +1398,13 @@ export function ScheduleGrid({ schedule, entries, grids }: Props) {
             )}
           >
             {TAB_LABELS[t]}
-            {editing && t !== 'class' && (
-              <span className="ml-1 text-[10px] text-slate font-normal">(visualização)</span>
-            )}
           </button>
         ))}
       </div>
 
-      {/* Grid — no modo edição todas as abas mostram o rascunho; a troca é feita em "Por Turma" */}
-      {tab === 'class' && (
-        <ClassView
-          entries={shown}
-          grids={grids}
-          edit={
-            editing
-              ? { selected, changed, flagged, onCellClick: handleCellClick }
-              : undefined
-          }
-        />
-      )}
-      {tab === 'teacher' && <TeacherView entries={shown} grids={grids} />}
-      {tab === 'slot' && <SlotView entries={shown} grids={grids} />}
+      {tab === 'class' && <ClassView entries={entries} grids={grids} />}
+      {tab === 'teacher' && <TeacherView entries={entries} grids={grids} />}
+      {tab === 'slot' && <SlotView entries={entries} grids={grids} />}
     </div>
   )
 }

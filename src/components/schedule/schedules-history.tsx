@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Plus, Eye, Star, Trash2, ChevronDown, ChevronRight, Archive } from 'lucide-react'
+import { Plus, Eye, Star, Trash2, ChevronDown, ChevronRight, Archive, PencilRuler } from 'lucide-react'
 import { toast } from 'sonner'
 import { useCanEdit } from '@/components/auth/can-edit'
 
@@ -58,6 +58,9 @@ function StatusBadge({ status }: { status: string }) {
   }
   if (status === 'FAILED') {
     return <Badge className="bg-red-100 text-red-700 hover:bg-red-100">Falhou</Badge>
+  }
+  if (status === 'DRAFT') {
+    return <Badge className="bg-dourado-claro text-dourado-escuro hover:bg-dourado-claro">Rascunho</Badge>
   }
   return (
     <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 animate-pulse">
@@ -138,13 +141,19 @@ export function SchedulesHistory({ schedules, deletedSchedules = [], academicYea
           </p>
         </div>
         {canEdit && (
-          <Link
-            href="/dashboard/generate"
-            className={cn(buttonVariants(), 'bg-navy hover:bg-navy-light text-white cursor-pointer')}
-          >
-            <Plus className="h-4 w-4" />
-            Gerar Novo Horário
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/dashboard/estudio" className={cn(buttonVariants({ variant: 'outline' }), 'cursor-pointer')}>
+              <PencilRuler className="h-4 w-4" />
+              Estúdio
+            </Link>
+            <Link
+              href="/dashboard/generate"
+              className={cn(buttonVariants(), 'bg-navy hover:bg-navy-light text-white cursor-pointer')}
+            >
+              <Plus className="h-4 w-4" />
+              Gerar Novo Horário
+            </Link>
+          </div>
         )}
       </div>
 

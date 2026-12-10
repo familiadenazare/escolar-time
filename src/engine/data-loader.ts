@@ -22,7 +22,7 @@ type RawTeacher = {
   active: boolean
 }
 
-type RawConstraint = {
+export type RawConstraint = {
   id: string
   teacher_id: string
   type: string
@@ -159,7 +159,7 @@ function normalizePriority(p: string): Priority {
   return p === 'MANDATORY' ? 'MANDATORY' : 'PREFERRED'
 }
 
-function normalizeConstraint(r: RawConstraint): EngineConstraint {
+export function normalizeConstraint(r: RawConstraint): EngineConstraint {
   return {
     id: r.id,
     type: r.type,
