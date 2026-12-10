@@ -13,7 +13,7 @@ export default async function SchedulesPage() {
               CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'name', p.name) END AS profiles
          FROM generated_schedules g
          LEFT JOIN profiles p ON p.id = g.created_by
-        WHERE g.tenant_id = $1 AND g.deleted_at IS NULL AND g.academic_year = $2
+        WHERE g.tenant_id = $1 AND g.deleted_at IS NULL AND g.academic_year = $2 AND g.status <> 'DRAFT'
         ORDER BY g.created_at DESC`,
       [tenant_id, year],
     ),

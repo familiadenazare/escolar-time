@@ -1,0 +1,645 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  pointerWithin,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
+import { ArrowLeft, Check, CloudOff, Loader2, Redo2, Send, Undo2, Users, School } from 'lucide-react'
+import { toast } from 'sonner'
+
+import { useCanEdit } from '@/components/auth/can-edit'
+import { Modal } from '@/components/ui/modal'
+import type { SolutionValidationResult } from '@/engine/solution-validator'
+import { cn } from '@/lib/utils'
+import {
+  buildIndex,
+  cellKey,
+  cellVerdict,
+  findProblems,
+  moveLesson,
+  placeLesson,
+  placedCount,
+  removeLesson,
+  summarize,
+  toggleLock,
+  toPlaced,
+  type CellRef,
+  type CellVerdict,
+  type DragItem,
+  type Lesson,
+  type Result,
+  type StudioClass,
+  type StudioData,
+} from './model'
+import { LessonBlock } from './blocks'
+import { Palette, type PaletteItem } from './palette'
+import { ClassGrid, TeacherGrid, type Flag } from './grid'
+import { ProblemsPanel, type ServerCheck } from './problems'
+
+export type DraftMeta = {
+  id: string
+  name: string
+  year: number
+  parentId: string | null
+  parentName: string | null
+  vigencia: string | null
+  deleted: boolean
+  updatedAt: string
+}
+
+type SaveState = { kind: 'saved'; at: Date } | { kind: 'dirty' } | { kind: 'saving' } | { kind: 'error'; message: string }
+
+const AUTOSAVE_MS = 800
+
+export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; data: StudioData; initialLessons: Lesson[] }) {
+  const router = useRouter()
+  const canEdit = useCanEdit() && !draft.deleted
+  const idx = useMemo(() => buildIndex(data), [data])
+
+  // ── Estado do rascunho + desfazer/refazer ──
+  const [lessons, setLessons] = useState<Lesson[]>(initialLessons)
+  const [past, setPast] = useState<Lesson[][]>([])
+  const [future, setFuture] = useState<Lesson[][]>([])
+  const [name, setName] = useState(draft.name)
+  const [rev, setRev] = useState(0)
+  const [save, setSave] = useState<SaveState>({ kind: 'saved', at: new Date(draft.updatedAt) })
+  const [server, setServer] = useState<ServerCheck>(() => (initialLessons.length > 0 ? { state: 'checking' } : { state: 'idle' }))
+
+  // ── Visão ──
+  const [view, setView] = useState<'class' | 'teacher'>('class')
+  const [classId, setClassId] = useState<string>(() => data.classes.find((c) => c.gridId)?.id ?? data.classes[0]?.id ?? '')
+  const teachers = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const a of data.assignments) m.set(a.teacherId, a.teacherName)
+    for (const c of data.classes) if (c.homeroomTeacherId && c.homeroomTeacherName) m.set(c.homeroomTeacherId, c.homeroomTeacherName)
+    return [...m.entries()].map(([id, n]) => ({ id, name: n })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  }, [data])
+  const [teacherId, setTeacherId] = useState<string>(() => teachers[0]?.id ?? '')
+  const [onlyCurrent, setOnlyCurrent] = useState(false)
+  const [focus, setFocus] = useState<string | null>(null)
+  const [publishOpen, setPublishOpen] = useState(false)
+
+  // ── Arrasto ──
+  const [active, setActive] = useState<DragItem | null>(null)
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+
+  const cls = idx.classById.get(classId) ?? null
+  const teacherClasses = useMemo(
+    () =>
+      data.classes.filter(
+        (c) => c.homeroomTeacherId === teacherId || data.assignments.some((a) => a.classId === c.id && a.teacherId === teacherId)
+      ),
+    [data, teacherId]
+  )
+
+  // ── Problemas ao vivo ──
+  const problems = useMemo(() => findProblems(lessons, idx, data), [lessons, idx, data])
+  const summary = useMemo(() => summarize(problems), [problems])
+  const visibleProblems = useMemo(() => {
+    if (!onlyCurrent) return problems
+    return problems.filter((p) => (view === 'class' ? p.classId === classId || p.cells.some((c) => c.classId === classId) : p.teacherId === teacherId))
+  }, [problems, onlyCurrent, view, classId, teacherId])
+  const flags = useMemo(() => {
+    const m = new Map<string, Flag>()
+    for (const p of problems) {
+      if (p.severity === 'info') continue
+      for (const c of p.cells) {
+        const k = cellKey(c)
+        if (p.severity === 'error' || !m.has(k)) m.set(k, p.severity === 'error' ? 'error' : 'warn')
+      }
+    }
+    return m
+  }, [problems])
+
+  // Veredito de cada célula visível enquanto se arrasta.
+  const verdicts = useMemo(() => {
+    if (!active) return null
+    const m = new Map<string, CellVerdict>()
+    const a = idx.assignmentById.get(active.assignmentId)
+    if (!a) return m
+    const target = idx.classById.get(a.classId)
+    if (!target) return m
+    for (const s of target.slots) {
+      if (s.type !== 'LESSON') continue
+      const cell = { classId: target.id, day: s.day, order: s.order }
+      m.set(cellKey(cell), cellVerdict(lessons, idx, active, cell))
+    }
+    return m
+  }, [active, lessons, idx])
+
+  // ── Aplicar uma operação (com histórico) ──
+  const apply = useCallback(
+    (r: Result) => {
+      if (!r.ok) {
+        toast.error(r.error)
+        return
+      }
+      if (r.lessons === lessons) return
+      setPast((p) => [...p.slice(-99), lessons])
+      setFuture([])
+      setLessons(r.lessons)
+      setRev((n) => n + 1)
+      setSave({ kind: 'dirty' })
+    },
+    [lessons]
+  )
+  const undo = useCallback(() => {
+    const prev = past[past.length - 1]
+    if (!prev) return
+    setPast((p) => p.slice(0, -1))
+    setFuture((f) => [lessons, ...f])
+    setLessons(prev)
+    setRev((n) => n + 1)
+    setSave({ kind: 'dirty' })
+  }, [past, lessons])
+  const redo = useCallback(() => {
+    const next = future[0]
+    if (!next) return
+    setFuture((f) => f.slice(1))
+    setPast((p) => [...p, lessons])
+    setLessons(next)
+    setRev((n) => n + 1)
+    setSave({ kind: 'dirty' })
+  }, [future, lessons])
+
+  // Atalhos: Ctrl/Cmd+Z desfaz, Ctrl/Cmd+Shift+Z ou Ctrl+Y refaz.
+  useEffect(() => {
+    if (!canEdit) return
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
+      if (!(e.metaKey || e.ctrlKey)) return
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undo()
+      } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
+        e.preventDefault()
+        redo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [canEdit, undo, redo])
+
+  // ── Autosave ──
+  // O que está na tela, lido fora da renderização (a gravação é assíncrona).
+  const latest = useRef({ lessons, name, rev })
+  useEffect(() => {
+    latest.current = { lessons, name, rev }
+  })
+  const savedRev = useRef(0)
+  const inFlight = useRef(false)
+  // Mudou enquanto salvava: incrementa para o efeito de autosave rodar de novo.
+  const [saveTick, setSaveTick] = useState(0)
+
+  const persist = useCallback(async () => {
+    if (inFlight.current) return
+    const { lessons: ls, name: nm, rev: r } = latest.current
+    if (r === savedRev.current) return
+    inFlight.current = true
+    setSave({ kind: 'saving' })
+    setServer({ state: 'checking' })
+    try {
+      const res = await fetch(`/api/estudio/${draft.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: nm.trim() || undefined, lessons: toPlaced(ls) }),
+      })
+      const body = (await res.json()) as { savedAt?: string; validation?: SolutionValidationResult | null; validationError?: string; error?: string }
+      if (!res.ok) throw new Error(body.error ?? `Erro ${res.status}`)
+      savedRev.current = r
+      inFlight.current = false
+      if (latest.current.rev !== r) {
+        setSaveTick((n) => n + 1)
+        return
+      }
+      setSave({ kind: 'saved', at: new Date(body.savedAt ?? Date.now()) })
+      setServer({ state: 'done', result: body.validation ?? null, error: body.validationError })
+    } catch (e) {
+      inFlight.current = false
+      setSave({ kind: 'error', message: e instanceof Error ? e.message : 'Erro de conexão.' })
+      setServer({ state: 'idle' })
+    }
+  }, [draft.id])
+
+  useEffect(() => {
+    if (!canEdit || rev === 0) return
+    const t = setTimeout(() => void persist(), AUTOSAVE_MS)
+    return () => clearTimeout(t)
+  }, [rev, saveTick, canEdit, persist])
+
+  // Conferência inicial do motor (rascunho aberto com aulas) — o estado já nasce "checking".
+  useEffect(() => {
+    if (initialLessons.length === 0) return
+    let cancelled = false
+    fetch(`/api/estudio/${draft.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lessons: toPlaced(initialLessons) }),
+    })
+      .then((r) => r.json())
+      .then((body: { validation?: SolutionValidationResult | null; validationError?: string }) => {
+        if (!cancelled) setServer({ state: 'done', result: body.validation ?? null, error: body.validationError })
+      })
+      .catch(() => {
+        if (!cancelled) setServer({ state: 'idle' })
+      })
+    return () => {
+      cancelled = true
+    }
+    // só na abertura
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const dirty = save.kind !== 'saved'
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
+
+  // ── Arrastar e soltar ──
+  function onDragStart(e: DragStartEvent) {
+    const d = e.active.data.current as { kind: 'palette' | 'lesson'; assignmentId: string; lessonId?: string } | undefined
+    if (!d) return
+    setActive({ assignmentId: d.assignmentId, lessonId: d.lessonId })
+  }
+  function onDragEnd(e: DragEndEvent) {
+    const d = e.active.data.current as { kind: 'palette' | 'lesson'; assignmentId: string; lessonId?: string } | undefined
+    const over = e.over?.data.current as { kind: 'cell' | 'tcell' | 'palette'; classId?: string; day?: number; order?: number } | undefined
+    setActive(null)
+    if (!d || !over) return
+    if (over.kind === 'palette') {
+      if (d.kind === 'lesson' && d.lessonId) apply(removeLesson(lessons, idx, d.lessonId))
+      return
+    }
+    const a = idx.assignmentById.get(d.assignmentId)
+    if (!a) return
+    const cell: CellRef = { classId: over.kind === 'cell' ? over.classId! : a.classId, day: over.day!, order: over.order! }
+    if (d.kind === 'palette') apply(placeLesson(lessons, idx, d.assignmentId, cell))
+    else if (d.lessonId) apply(moveLesson(lessons, idx, d.lessonId, { day: cell.day, order: cell.order }))
+  }
+
+  // ── Ir para a célula de um problema ──
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  function goTo(cells: CellRef[], pClassId?: string, pTeacherId?: string) {
+    const cell = cells[0]
+    const targetClass = cell?.classId ?? pClassId
+    if (view === 'teacher' && pTeacherId && !targetClass) setTeacherId(pTeacherId)
+    else if (targetClass) {
+      setView('class')
+      setClassId(targetClass)
+    }
+    if (!cell) return
+    const k = cellKey(cell)
+    setFocus(k)
+    if (focusTimer.current) clearTimeout(focusTimer.current)
+    focusTimer.current = setTimeout(() => setFocus(null), 2200)
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-cell="${CSS.escape(k)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+    })
+  }
+
+  // ── Paleta ──
+  const paletteItems = useMemo((): PaletteItem[] => {
+    const list = view === 'class' ? data.assignments.filter((a) => a.classId === classId) : data.assignments.filter((a) => a.teacherId === teacherId)
+    return list
+      .map((a) => ({
+        a,
+        placed: placedCount(lessons, a.id),
+        subtitle: view === 'class' ? a.teacherName : (idx.classById.get(a.classId)?.name ?? ''),
+      }))
+      .sort((x, y) => (view === 'class' ? x.a.subjectName.localeCompare(y.a.subjectName, 'pt-BR') : x.subtitle.localeCompare(y.subtitle, 'pt-BR') || x.a.subjectName.localeCompare(y.a.subjectName, 'pt-BR')))
+  }, [data.assignments, view, classId, teacherId, lessons, idx])
+  const paletteUnassigned = useMemo(() => (view === 'class' ? data.unassigned.filter((u) => u.classId === classId) : []), [data.unassigned, view, classId])
+
+  const activeAssignment = active ? idx.assignmentById.get(active.assignmentId) : null
+  const activeLesson = active?.lessonId ? lessons.find((l) => l.id === active.lessonId) : null
+
+  const engineHard = server.state === 'done' ? (server.result?.hardViolations.length ?? 0) : 0
+  const canPublish = canEdit && lessons.length > 0 && summary.errors === 0 && summary.missing === 0 && engineHard === 0 && save.kind === 'saved' && server.state === 'done'
+  const publishHint = !canEdit
+    ? undefined
+    : lessons.length === 0
+      ? 'Coloque as aulas antes de publicar.'
+      : summary.errors > 0 || engineHard > 0
+        ? 'Resolva os erros antes de publicar.'
+        : summary.missing > 0
+          ? 'Ainda faltam aulas por colocar.'
+          : save.kind !== 'saved'
+            ? 'Aguarde o rascunho salvar.'
+            : server.state !== 'done'
+              ? 'Aguarde a conferência do motor.'
+              : undefined
+
+  const handlers = {
+    canEdit,
+    verdicts,
+    flags,
+    focus,
+    onLock: (id: string) => apply(toggleLock(lessons, idx, id)),
+    onRemove: (id: string) => apply(removeLesson(lessons, idx, id)),
+  }
+
+  // Turmas agrupadas por unidade/segmento para o seletor.
+  const classGroups = useMemo(() => {
+    const m = new Map<string, StudioClass[]>()
+    for (const c of data.classes) {
+      const k = `${c.unitName}${c.segmentName ? ` · ${c.segmentName}` : ''}`
+      m.set(k, [...(m.get(k) ?? []), c])
+    }
+    return [...m.entries()]
+  }, [data.classes])
+
+  const currentLessons = useMemo(() => {
+    if (view === 'class') {
+      const total = data.assignments.filter((a) => a.classId === classId).reduce((n, a) => n + a.weekly, 0)
+      const placed = lessons.filter((l) => idx.assignmentById.get(l.assignmentId)?.classId === classId).length
+      return { placed, total }
+    }
+    const total = data.assignments.filter((a) => a.teacherId === teacherId).reduce((n, a) => n + a.weekly, 0)
+    const placed = lessons.filter((l) => idx.assignmentById.get(l.assignmentId)?.teacherId === teacherId).length
+    return { placed, total }
+  }, [view, classId, teacherId, data.assignments, lessons, idx])
+
+  return (
+    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
+      <div className="space-y-4">
+        {/* Cabeçalho */}
+        <div className="sticky top-0 z-30 -mx-4 border-b border-areia-escura bg-areia/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/dashboard/estudio" className="btn-ghost min-h-9 px-2 py-1" aria-label="Voltar ao Estúdio">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                {canEdit ? (
+                  <input
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value)
+                      setRev((n) => n + 1)
+                      setSave({ kind: 'dirty' })
+                    }}
+                    aria-label="Nome do rascunho"
+                    className="min-w-0 flex-1 truncate rounded-md border border-transparent bg-transparent px-1 py-0.5 text-lg font-bold text-marinho hover:border-areia-escura focus:border-marinho focus:bg-white focus:outline-none"
+                  />
+                ) : (
+                  <h1 className="truncate text-lg font-bold text-marinho">{name}</h1>
+                )}
+                <span className="chip shrink-0 bg-dourado-claro text-dourado-escuro">{draft.deleted ? 'apagado' : 'rascunho'}</span>
+              </div>
+              <p className="truncate px-1 text-xs text-cinza">
+                {draft.year}
+                {draft.vigencia ? ` · vigência ${draft.vigencia}` : ''}
+                {draft.parentName ? ` · a partir de ${draft.parentName}` : ' · montado do zero'}
+                {' · '}
+                <SaveStatus state={save} onRetry={() => void persist()} />
+              </p>
+            </div>
+            {canEdit && (
+              <div className="flex items-center gap-1">
+                <button type="button" className="btn-ghost min-h-9 px-2 py-1" onClick={undo} disabled={past.length === 0} title="Desfazer (Ctrl+Z)">
+                  <Undo2 className="h-4 w-4" />
+                </button>
+                <button type="button" className="btn-ghost min-h-9 px-2 py-1" onClick={redo} disabled={future.length === 0} title="Refazer (Ctrl+Shift+Z)">
+                  <Redo2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  className="btn-gold min-h-9 py-1.5"
+                  onClick={() => setPublishOpen(true)}
+                  disabled={!canPublish}
+                  title={publishHint}
+                >
+                  <Send className="h-4 w-4" /> Publicar
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Visão e seletor */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <div className="flex overflow-hidden rounded-lg border border-areia-escura bg-white text-xs">
+              <button type="button" onClick={() => setView('class')} className={cn('flex items-center gap-1.5 px-3 py-1.5 font-medium', view === 'class' ? 'bg-marinho text-white' : 'text-cinza hover:text-marinho')}>
+                <School className="h-3.5 w-3.5" /> Por turma
+              </button>
+              <button type="button" onClick={() => setView('teacher')} className={cn('flex items-center gap-1.5 border-l border-areia-escura px-3 py-1.5 font-medium', view === 'teacher' ? 'bg-marinho text-white' : 'text-cinza hover:text-marinho')}>
+                <Users className="h-3.5 w-3.5" /> Por professor
+              </button>
+            </div>
+            {view === 'class' ? (
+              <select value={classId} onChange={(e) => setClassId(e.target.value)} className="input min-h-9 w-auto max-w-[260px] py-1 text-sm" aria-label="Turma">
+                {classGroups.map(([label, list]) => (
+                  <optgroup key={label} label={label}>
+                    {list.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.gridId ? '' : ' (sem grade)'}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            ) : (
+              <select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} className="input min-h-9 w-auto max-w-[260px] py-1 text-sm" aria-label="Professor">
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>{t.name}</option>
+                ))}
+              </select>
+            )}
+            <span className="text-xs text-cinza">
+              <b className="text-marinho">{currentLessons.placed}</b> de {currentLessons.total} aulas colocadas
+            </span>
+            {canEdit && (
+              <span className="ml-auto hidden text-[11px] text-cinza md:inline">
+                Arraste da paleta para a grade · solte sobre uma aula para trocar · arraste para a paleta para devolver
+              </span>
+            )}
+          </div>
+        </div>
+
+        {!canEdit && (
+          <p className="rounded-lg border border-dourado/40 bg-dourado/10 px-3 py-2 text-sm text-dourado-escuro">
+            {draft.deleted ? 'Este rascunho foi apagado e está disponível só para consulta.' : 'Seu perfil é de consulta: dá para ver o rascunho, não para mexer.'}
+          </p>
+        )}
+
+        <div className="lg:hidden">
+          <p className="mb-3 rounded-lg border border-areia-escura bg-white px-3 py-2 text-xs text-cinza">Montar o horário é melhor no computador; no celular dá para consultar e fazer ajustes pequenos.</p>
+        </div>
+
+        {/* Três colunas: paleta · grade · problemas */}
+        <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)_300px] lg:items-start">
+          <Palette
+            title={view === 'class' ? `Paleta · ${cls?.name ?? 'Turma'}` : `Paleta · ${teachers.find((t) => t.id === teacherId)?.name ?? 'Professor'}`}
+            items={paletteItems}
+            unassigned={paletteUnassigned}
+            canEdit={canEdit}
+            dragging={!!active?.lessonId}
+          />
+
+          <div className="min-w-0">
+            {view === 'class' ? (
+              cls ? <ClassGrid cls={cls} lessons={lessons} idx={idx} h={handlers} /> : <p className="text-sm text-cinza">Nenhuma turma ativa em {draft.year}.</p>
+            ) : (
+              <TeacherGrid teacherId={teacherId} classes={teacherClasses} lessons={lessons} idx={idx} h={handlers} draggingClassId={activeAssignment?.classId ?? null} />
+            )}
+            {active && (
+              <p className="mt-2 text-[11px] text-cinza">
+                <span className="mr-2 inline-block size-2.5 rounded-sm bg-verde/40 ring-1 ring-verde" /> livre
+                <span className="mr-2 ml-3 inline-block size-2.5 rounded-sm ring-1 ring-marinho" /> troca
+                <span className="mr-2 ml-3 inline-block size-2.5 rounded-sm bg-vermelho/30 ring-1 ring-vermelho" /> choque ou restrição
+                <span className="mr-2 ml-3 inline-block size-2.5 rounded-sm bg-amarelo/30 ring-1 ring-amarelo" /> preferência
+              </p>
+            )}
+          </div>
+
+          <ProblemsPanel
+            problems={visibleProblems}
+            summary={summary}
+            onlyCurrent={onlyCurrent}
+            setOnlyCurrent={setOnlyCurrent}
+            currentLabel={view === 'class' ? (cls ? `a turma ${cls.name}` : null) : `${teachers.find((t) => t.id === teacherId)?.name ?? 'este professor'}`}
+            server={server}
+            onGo={goTo}
+          />
+        </div>
+      </div>
+
+      <DragOverlay dropAnimation={null}>
+        {activeAssignment && (
+          <div className="w-[120px]">
+            <LessonBlock
+              ghost
+              title={activeAssignment.subjectName}
+              subtitle={view === 'class' ? activeAssignment.teacherName : idx.classById.get(activeAssignment.classId)?.name}
+              color={activeAssignment.subjectColor}
+              locked={activeLesson?.locked}
+            />
+          </div>
+        )}
+      </DragOverlay>
+
+      <PublishModal
+        open={publishOpen}
+        onClose={() => setPublishOpen(false)}
+        draft={draft}
+        name={name}
+        onPublished={(id) => {
+          setSave({ kind: 'saved', at: new Date() })
+          router.push(`/dashboard/schedules/${id}`)
+          router.refresh()
+        }}
+      />
+    </DndContext>
+  )
+}
+
+function SaveStatus({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
+  if (state.kind === 'saved') {
+    return (
+      <span className="inline-flex items-center gap-1 text-verde">
+        <Check className="h-3 w-3" /> salvo às {state.at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+      </span>
+    )
+  }
+  if (state.kind === 'saving') {
+    return (
+      <span className="inline-flex items-center gap-1">
+        <Loader2 className="h-3 w-3 animate-spin" /> salvando…
+      </span>
+    )
+  }
+  if (state.kind === 'dirty') return <span>alterações pendentes…</span>
+  return (
+    <span className="inline-flex items-center gap-1 text-vermelho">
+      <CloudOff className="h-3 w-3" /> não salvou ({state.message}){' '}
+      <button type="button" onClick={onRetry} className="underline">tentar de novo</button>
+    </span>
+  )
+}
+
+function PublishModal({ open, onClose, draft, name, onPublished }: { open: boolean; onClose: () => void; draft: DraftMeta; name: string; onPublished: (id: string) => void }) {
+  const [mode, setMode] = useState<'replace' | 'keep'>(draft.parentName ? 'replace' : 'keep')
+  const [finalName, setFinalName] = useState(name)
+  const [busy, setBusy] = useState(false)
+  const [errors, setErrors] = useState<string[]>([])
+
+  async function publish() {
+    setBusy(true)
+    setErrors([])
+    try {
+      const res = await fetch(`/api/estudio/${draft.id}/publish`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: draft.parentName ? mode : 'keep', name: finalName.trim() || undefined }),
+      })
+      const body = (await res.json()) as { scheduleId?: string; error?: string; validation?: SolutionValidationResult }
+      if (!res.ok) {
+        setErrors(body.validation ? body.validation.hardViolations.map((v) => v.description) : [body.error ?? 'Erro ao publicar.'])
+        return
+      }
+      toast.success('Horário publicado.')
+      onPublished(body.scheduleId!)
+    } catch {
+      setErrors(['Erro de conexão.'])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open={open} title="Publicar horário" onClose={onClose}>
+      <div className="space-y-4">
+        <p className="text-sm text-cinza">O rascunho vira um horário concluído, igual aos gerados pelo motor: aparece em Horários gerados e pode ser marcado como base do ano.</p>
+        <div>
+          <label className="label" htmlFor="pub-name">Nome do horário</label>
+          <input id="pub-name" className="input" value={finalName} onChange={(e) => setFinalName(e.target.value)} />
+        </div>
+        {draft.parentName && (
+          <fieldset className="space-y-2">
+            <legend className="label">Este rascunho partiu de “{draft.parentName}”</legend>
+            <label className={cn('flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm', mode === 'replace' ? 'border-marinho bg-marinho/5' : 'border-areia-escura')}>
+              <input type="radio" name="mode" checked={mode === 'replace'} onChange={() => setMode('replace')} className="mt-0.5" />
+              <span>
+                <b className="text-marinho">Substituir o original</b>
+                <span className="block text-xs text-cinza">O original vai para o histórico de apagados; se era o horário base, este passa a ser.</span>
+              </span>
+            </label>
+            <label className={cn('flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm', mode === 'keep' ? 'border-marinho bg-marinho/5' : 'border-areia-escura')}>
+              <input type="radio" name="mode" checked={mode === 'keep'} onChange={() => setMode('keep')} className="mt-0.5" />
+              <span>
+                <b className="text-marinho">Manter os dois</b>
+                <span className="block text-xs text-cinza">O original continua como está e este entra como mais um horário.</span>
+              </span>
+            </label>
+          </fieldset>
+        )}
+        {errors.length > 0 && (
+          <ul className="max-h-40 space-y-0.5 overflow-y-auto rounded-lg border border-vermelho/30 bg-vermelho/5 p-3 text-xs text-vermelho">
+            {errors.map((e, i) => (
+              <li key={i}>• {e}</li>
+            ))}
+          </ul>
+        )}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn-gold" onClick={publish} disabled={busy}>
+            <Send className="h-4 w-4" /> {busy ? 'Publicando…' : 'Publicar'}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  )
+}

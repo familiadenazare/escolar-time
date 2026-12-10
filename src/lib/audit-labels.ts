@@ -98,6 +98,7 @@ const FIELD_LABELS: Record<string, string> = {
   deleted_at: 'Apagado em',
   deleted_reason: 'Motivo',
   replaced_by: 'Substituído por',
+  parent_id: 'Partiu de',
   config_snapshot: 'Configuração',
   violations: 'Violações',
   month: 'Mês',
@@ -140,6 +141,7 @@ const ENUM_LABELS: Record<string, Record<string, string>> = {
   status: {
     COMPLETED: 'Concluído',
     FAILED: 'Falhou',
+    DRAFT: 'Rascunho',
     RUNNING: 'Gerando',
     PENDING: 'Pendente',
     PLANEJAMENTO: 'Em planejamento',
@@ -240,7 +242,9 @@ export function actionVerb(entry: AuditEntry): string {
       return entry.new_data?.is_baseline ? 'marcou como base' : 'desmarcou como base'
     }
     if (changed.includes('status')) {
-      return entry.new_data?.status === 'FAILED' ? 'teve falha ao gerar' : 'concluiu a geração de'
+      if (entry.new_data?.status === 'FAILED') return 'teve falha ao gerar'
+      if (entry.old_data?.status === 'DRAFT') return 'publicou'
+      return 'concluiu a geração de'
     }
   }
   if (changed.length === 1 && changed[0] === 'active') {

@@ -46,7 +46,7 @@ export default async function DashboardPage() {
          WHERE cg.tenant_id = $1 AND cg.year = $2 AND cg.active
            AND NOT EXISTS (SELECT 1 FROM teaching_assignments ta WHERE ta.class_subject_id = cs.id))::int AS pending,
        (SELECT count(*) FROM generated_schedules
-         WHERE tenant_id = $1 AND academic_year = $2 AND deleted_at IS NULL)::int AS schedules`,
+         WHERE tenant_id = $1 AND academic_year = $2 AND deleted_at IS NULL AND status = 'COMPLETED')::int AS schedules`,
     [tenant_id, selected.year],
   )
   const c = row ?? { units: 0, teachers: 0, classes: 0, assignments: 0, pending: 0, schedules: 0 }

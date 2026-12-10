@@ -58,4 +58,21 @@ describe('banco (PGlite + migrations)', () => {
     )
     expect(log).toEqual({ actor_id: null, record_label: '3º Ano A · Regente · Sarah · 11/2026' })
   })
+
+  it('rascunho do Estúdio: status DRAFT com parent_id, e publicar vira COMPLETED', async () => {
+    const [parent] = await db.query<{ id: string }>(
+      "INSERT INTO generated_schedules (tenant_id, name, status, academic_year) VALUES ($1, 'Base', 'COMPLETED', 2026) RETURNING id",
+      [TENANT],
+    )
+    const [draft] = await db.query<{ id: string }>(
+      "INSERT INTO generated_schedules (tenant_id, name, status, academic_year, parent_id) VALUES ($1, 'Ajustes', 'DRAFT', 2026, $2) RETURNING id",
+      [TENANT, parent.id],
+    )
+    await db.query("UPDATE generated_schedules SET status = 'COMPLETED' WHERE id = $1", [draft.id])
+    const row = await db.one<{ status: string; parent_id: string }>('SELECT status, parent_id FROM generated_schedules WHERE id = $1', [draft.id])
+    expect(row).toMatchObject({ status: 'COMPLETED', parent_id: parent.id })
+    await expect(
+      db.query("INSERT INTO generated_schedules (tenant_id, name, status) VALUES ($1, 'x', 'INVENTADO')", [TENANT]),
+    ).rejects.toThrow()
+  })
 })

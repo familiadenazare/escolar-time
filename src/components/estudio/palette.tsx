@@ -1,0 +1,121 @@
+'use client'
+
+import Link from 'next/link'
+import { useDraggable, useDroppable } from '@dnd-kit/core'
+import { AlertTriangle, CheckCircle2, GripVertical, Inbox } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import type { StudioAssignment, StudioUnassigned } from './model'
+import { tint } from './blocks'
+
+export type PaletteItem = { a: StudioAssignment; placed: number; /** Texto secundário: professor (visão turma) ou turma (visão professor). */ subtitle: string }
+
+export function Palette({
+  title,
+  items,
+  unassigned,
+  canEdit,
+  dragging,
+  compact,
+}: {
+  title: string
+  items: PaletteItem[]
+  unassigned: StudioUnassigned[]
+  canEdit: boolean
+  /** Está arrastando uma aula da grade: a paleta vira destino para devolvê-la. */
+  dragging: boolean
+  compact?: boolean
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'palette', data: { kind: 'palette' }, disabled: !dragging })
+  const total = items.reduce((n, i) => n + i.a.weekly, 0)
+  const placed = items.reduce((n, i) => n + Math.min(i.placed, i.a.weekly), 0)
+  const pct = total ? Math.round((placed / total) * 100) : 0
+
+  return (
+    <aside
+      ref={setNodeRef}
+      className={cn(
+        'card flex flex-col gap-3 p-3 transition',
+        dragging && 'border-dashed border-marinho/40',
+        isOver && 'border-vermelho bg-vermelho/5'
+      )}
+      aria-label="Paleta de aulas"
+    >
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="section-title truncate">{title}</h2>
+          <span className="text-xs tabular-nums text-cinza">{placed}/{total}</span>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-areia-escura" aria-hidden>
+          <div className={cn('h-full rounded-full transition-all', pct === 100 ? 'bg-verde' : 'bg-dourado')} style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+
+      {dragging && (
+        <div className={cn('flex items-center gap-2 rounded-lg border border-dashed px-2 py-2 text-xs', isOver ? 'border-vermelho text-vermelho' : 'border-marinho/30 text-cinza')}>
+          <Inbox className="h-4 w-4 shrink-0" /> Solte aqui para devolver à paleta
+        </div>
+      )}
+
+      {items.length === 0 && unassigned.length === 0 && <p className="text-xs text-cinza">Nenhuma disciplina atribuída.</p>}
+
+      <ul className={cn('flex gap-1.5', compact ? 'flex-row flex-wrap' : 'flex-col')}>
+        {items.map((it) => (
+          <PaletteChip key={it.a.id} item={it} canEdit={canEdit} compact={compact} />
+        ))}
+        {unassigned.map((u) => (
+          <li
+            key={u.classSubjectId}
+            className={cn('flex items-center gap-2 rounded-md border border-dashed border-amarelo/60 bg-amarelo/5 px-2 py-1.5 text-xs text-amarelo', compact && 'w-auto')}
+            title="Sem professor: atribua em Cadastros e Atribuições"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">
+              {u.subjectName} <span className="opacity-80">· sem professor</span>
+            </span>
+            <Link href="/dashboard/cadastros" className="shrink-0 underline">atribuir</Link>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  )
+}
+
+function PaletteChip({ item, canEdit, compact }: { item: PaletteItem; canEdit: boolean; compact?: boolean }) {
+  const { a, placed, subtitle } = item
+  const remaining = a.weekly - placed
+  const done = remaining <= 0
+  const over = remaining < 0
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `pal:${a.id}`,
+    data: { kind: 'palette', assignmentId: a.id },
+    disabled: !canEdit || done,
+  })
+  return (
+    <li
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      className={cn(
+        'flex items-center gap-2 rounded-md border-l-[3px] px-2 py-1.5 text-xs outline-none transition',
+        compact ? 'min-w-[150px]' : 'w-full',
+        done ? 'opacity-55' : canEdit && 'cursor-grab active:cursor-grabbing hover:shadow-md focus-visible:ring-2 focus-visible:ring-marinho',
+        isDragging && 'opacity-40',
+        over && 'ring-2 ring-vermelho'
+      )}
+      style={{ background: tint(a.subjectColor, 0.18), borderLeftColor: a.subjectColor ?? '#212F5C' }}
+      title={done ? `${a.subjectName}: todas as ${a.weekly} aulas colocadas` : `Arraste para a grade — faltam ${remaining}`}
+    >
+      {!done && canEdit ? <GripVertical className="h-3.5 w-3.5 shrink-0 text-marinho/40" /> : <CheckCircle2 className={cn('h-3.5 w-3.5 shrink-0', over ? 'text-vermelho' : 'text-verde')} />}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold text-marinho">
+          {a.subjectName}
+          {a.groupKey && <span className="ml-1 font-normal text-marinho/60" title="Aula agrupada com outra turma">⫶</span>}
+        </span>
+        <span className="block truncate text-[11px] text-cinza">{subtitle}</span>
+      </span>
+      <span className={cn('shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums', done ? 'bg-verde/15 text-verde' : 'bg-white/80 text-marinho')}>
+        {placed}/{a.weekly}
+      </span>
+    </li>
+  )
+}
