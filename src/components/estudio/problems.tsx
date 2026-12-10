@@ -22,6 +22,7 @@ export function ProblemsPanel({
   currentLabel,
   server,
   onGo,
+  onAssign,
 }: {
   problems: Problem[]
   summary: ProblemSummary
@@ -30,6 +31,8 @@ export function ProblemsPanel({
   currentLabel: string | null
   server: ServerCheck
   onGo: (cells: CellRef[], classId?: string, teacherId?: string) => void
+  /** "Sem professor": abre o card de atribuição da disciplina (class_subjects.id). */
+  onAssign?: (classSubjectId: string) => void
 }) {
   const [showSoft, setShowSoft] = useState(false)
   const engineHard = server.state === 'done' ? (server.result?.hardViolations ?? []).filter((v) => !CLIENT_SIDE.has(v.type)) : []
@@ -78,7 +81,13 @@ export function ProblemsPanel({
             severity={p.severity}
             title={p.title}
             detail={p.detail}
-            onClick={p.cells.length || p.classId ? () => onGo(p.cells, p.classId, p.teacherId) : undefined}
+            onClick={
+              p.kind === 'no-teacher' && onAssign
+                ? () => onAssign(p.key.slice(3))
+                : p.cells.length || p.classId
+                  ? () => onGo(p.cells, p.classId, p.teacherId)
+                  : undefined
+            }
           />
         ))}
       </ul>

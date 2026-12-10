@@ -44,6 +44,7 @@ import { LessonBlock } from './blocks'
 import { Palette, type PaletteItem } from './palette'
 import { ClassGrid, TeacherGrid, type Flag } from './grid'
 import { ProblemsPanel, type ServerCheck } from './problems'
+import { AssignCard } from './assign-card'
 
 export type DraftMeta = {
   id: string
@@ -110,6 +111,8 @@ export function Estudio({ draft, data, initialLessons, focus: initialFocus }: { 
   const [onlyCurrent, setOnlyCurrent] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
+  // Card de professor e carga de uma disciplina (class_subjects.id), aberto da paleta ou dos problemas.
+  const [editingSubject, setEditingSubject] = useState<string | null>(null)
   const [completing, setCompleting] = useState(false)
 
   // ── Arrasto ──
@@ -740,6 +743,7 @@ export function Estudio({ draft, data, initialLessons, focus: initialFocus }: { 
               setArmed(id)
               if (id) setSelected(null)
             }}
+            onEdit={canEdit ? (id) => setEditingSubject(id) : undefined}
           />
 
           <div className="min-w-0">
@@ -771,6 +775,7 @@ export function Estudio({ draft, data, initialLessons, focus: initialFocus }: { 
             currentLabel={view !== 'teacher' ? (cls ? `a turma ${cls.name}` : null) : `${teachers.find((t) => t.id === teacherId)?.name ?? 'este professor'}`}
             server={server}
             onGo={goTo}
+            onAssign={canEdit ? (id) => setEditingSubject(id) : undefined}
           />
         </div>
       </div>
@@ -788,6 +793,8 @@ export function Estudio({ draft, data, initialLessons, focus: initialFocus }: { 
           </div>
         )}
       </DragOverlay>
+
+      {editingSubject && <AssignCard classSubjectId={editingSubject} data={data} onClose={() => setEditingSubject(null)} />}
 
       <PublishModal
         open={publishOpen}

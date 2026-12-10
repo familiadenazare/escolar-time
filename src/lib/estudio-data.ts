@@ -5,7 +5,7 @@
 
 import { db, type Queryable } from '@/lib/db'
 import { normalizeConstraint, pickGrid, type RawConstraint, type RawTimeGrid } from '@/engine/data-loader'
-import type { Lesson, StudioAssignment, StudioClass, StudioData, StudioSlot, StudioUnassigned } from '@/components/estudio/model'
+import type { Lesson, StudioAssignment, StudioClass, StudioData, StudioSlot, StudioTeacher, StudioUnassigned } from '@/components/estudio/model'
 
 export type DraftInfo = {
   id: string
@@ -98,7 +98,7 @@ type ClassRow = {
 
 /** Turmas ativas do ano com grade (da vigência), disciplinas, professores e restrições. */
 export async function loadStudioData(tenantId: string, year: number, vigencia: string | null | undefined): Promise<StudioData> {
-  const [rows, constraints] = await Promise.all([
+  const [rows, constraints, teachers] = await Promise.all([
     db.query<ClassRow>(
       `SELECT cg.id, cg.name, cg.shift, su.id AS unit_id, su.name AS unit_name,
               sg.id AS segment_id, sg.name AS segment_name, sg.color AS segment_color,
@@ -139,6 +139,16 @@ export async function loadStudioData(tenantId: string, year: number, vigencia: s
          FROM teacher_constraints WHERE tenant_id = $1 AND active`,
       [tenantId],
     ),
+    db.query<StudioTeacher>(
+      `SELECT t.id, t.name, t.max_weekly_lessons AS "maxWeekly",
+              coalesce((SELECT sum(cs.weekly_lessons) FROM teaching_assignments ta
+                         JOIN class_subjects cs ON cs.id = ta.class_subject_id
+                         JOIN class_groups cg ON cg.id = cs.class_group_id
+                        WHERE ta.teacher_id = t.id AND cg.year = $2 AND cg.active), 0)::int AS load,
+              coalesce((SELECT json_agg(ts.subject_id) FROM teacher_subjects ts WHERE ts.teacher_id = t.id), '[]') AS "subjectIds"
+         FROM teachers t WHERE t.tenant_id = $1 AND t.active ORDER BY t.name`,
+      [tenantId, year],
+    ),
   ])
 
   const classes: StudioClass[] = []
@@ -170,6 +180,7 @@ export async function loadStudioData(tenantId: string, year: number, vigencia: s
       if (cs.assignment) {
         assignments.push({
           id: cs.assignment.id,
+          classSubjectId: cs.id,
           classId: r.id,
           subjectId: cs.subject.id,
           subjectName: cs.subject.name,
@@ -181,7 +192,7 @@ export async function loadStudioData(tenantId: string, year: number, vigencia: s
           groupKey: cs.group_key,
         })
       } else {
-        unassigned.push({ classSubjectId: cs.id, classId: r.id, subjectName: cs.subject.name, subjectColor: cs.subject.color, weekly: cs.weekly_lessons })
+        unassigned.push({ classSubjectId: cs.id, classId: r.id, subjectId: cs.subject.id, subjectName: cs.subject.name, subjectColor: cs.subject.color, weekly: cs.weekly_lessons })
       }
     }
   }
@@ -191,6 +202,7 @@ export async function loadStudioData(tenantId: string, year: number, vigencia: s
     assignments,
     unassigned,
     constraints: constraints.map((c) => ({ ...normalizeConstraint(c), teacherId: c.teacher_id })),
+    teachers,
   }
 }
 
