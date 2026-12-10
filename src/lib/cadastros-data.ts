@@ -304,11 +304,14 @@ export async function loadItems(tenantId: string, year: number, type: EntityType
           classes: number
           homerooms: number
           subject_names: string[]
+          subject_ids: string[]
+          max_weekly_lessons: number | null
           segment_ids: string[]
           unit_ids: string[]
           unit_codes: string[]
         }>(
-          `SELECT t.id, t.name, t.email, t.phone, t.active, t.created_at,
+          `SELECT t.id, t.name, t.email, t.phone, t.active, t.created_at, t.max_weekly_lessons,
+                  coalesce((SELECT json_agg(ts.subject_id) FROM teacher_subjects ts WHERE ts.teacher_id = t.id), '[]') AS subject_ids,
                   coalesce((SELECT sum(cs.weekly_lessons) FROM teaching_assignments ta
                              JOIN class_subjects cs ON cs.id = ta.class_subject_id
                              JOIN class_groups cg ON cg.id = cs.class_group_id
@@ -318,11 +321,9 @@ export async function loadItems(tenantId: string, year: number, type: EntityType
                      JOIN class_groups cg ON cg.id = cs.class_group_id
                     WHERE ta.teacher_id = t.id AND cg.year = $2 AND cg.active)::int AS classes,
                   (SELECT count(*) FROM class_groups cg WHERE cg.homeroom_teacher_id = t.id AND cg.year = $2 AND cg.active)::int AS homerooms,
-                  coalesce((SELECT json_agg(DISTINCT s.name) FROM teaching_assignments ta
-                             JOIN class_subjects cs ON cs.id = ta.class_subject_id
-                             JOIN class_groups cg ON cg.id = cs.class_group_id
-                             JOIN subjects s ON s.id = cs.subject_id
-                            WHERE ta.teacher_id = t.id AND cg.year = $2), '[]') AS subject_names,
+                  coalesce((SELECT json_agg(s.name ORDER BY s.name) FROM teacher_subjects ts
+                             JOIN subjects s ON s.id = ts.subject_id
+                            WHERE ts.teacher_id = t.id), '[]') AS subject_names,
                   coalesce((SELECT json_agg(DISTINCT cg.segment_id) FROM teaching_assignments ta
                              JOIN class_subjects cs ON cs.id = ta.class_subject_id
                              JOIN class_groups cg ON cg.id = cs.class_group_id
@@ -353,7 +354,7 @@ export async function loadItems(tenantId: string, year: number, type: EntityType
               ? `regente de ${plural(t.homerooms, 'turma', 'turmas')}`
               : `sem aulas em ${year}`,
         tags: [...t.subject_names.slice(0, 3), ...(t.subject_names.length > 3 ? [`+${t.subject_names.length - 3}`] : []), ...t.unit_codes],
-        warn: t.active && t.lessons === 0 && t.homerooms === 0 ? `sem atribuição em ${year}` : null,
+        warn: t.active && t.subject_ids.length === 0 ? 'sem disciplina vinculada' : t.active && t.lessons === 0 && t.homerooms === 0 ? `sem atribuição em ${year}` : null,
         href: `/dashboard/teachers/${t.id}`,
         unit_ids: t.unit_ids,
         segment_ids: t.segment_ids,
@@ -364,7 +365,7 @@ export async function loadItems(tenantId: string, year: number, type: EntityType
           Disciplinas: t.subject_names.join(', ') || '—',
           Unidades: t.unit_codes.join(', ') || '—',
         },
-        raw: { id: t.id, name: t.name, active: t.active },
+        raw: { id: t.id, name: t.name, active: t.active, subject_ids: t.subject_ids, max_weekly_lessons: t.max_weekly_lessons },
       }))
 
     case 'anos':

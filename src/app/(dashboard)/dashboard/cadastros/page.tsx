@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { requireProfile } from '@/lib/auth/session'
 import { getSelectedYear, YEAR_STATUS_LABELS } from '@/lib/academic-year'
-import { listActiveSegments, listActiveTeachers, listActiveUnits } from '@/lib/queries'
+import { listActiveSegments, listActiveSubjects, listActiveTeachers, listActiveUnits } from '@/lib/queries'
 import { isEntityType, loadCounts, loadItems, type EntityType } from '@/lib/cadastros-data'
 import { loadYearsData } from '@/lib/years-data'
 import { loadMapa } from '@/lib/mapa-data'
@@ -39,11 +39,12 @@ export default async function CadastrosPage({ searchParams }: { searchParams: Pr
   const selected = await getSelectedYear(tenant_id)
   const year = selected.year
 
-  const [counts, units, segments, teachers] = await Promise.all([
+  const [counts, units, segments, teachers, subjects] = await Promise.all([
     loadCounts(tenant_id, year),
     listActiveUnits(tenant_id),
     listActiveSegments(tenant_id),
     listActiveTeachers(tenant_id),
+    listActiveSubjects(tenant_id),
   ])
 
   const header = (
@@ -101,6 +102,7 @@ export default async function CadastrosPage({ searchParams }: { searchParams: Pr
         units={units}
         segments={segments}
         teachers={teachers}
+        subjects={subjects}
         filters={{
           unidade: sp.unidade ?? '',
           segmento: sp.segmento ?? '',

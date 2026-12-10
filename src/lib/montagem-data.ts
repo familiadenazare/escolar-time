@@ -27,7 +27,7 @@ export type MontagemSubject = {
   teacherName: string | null
 }
 
-export type MontagemTeacher = { id: string; name: string; load: number; maxWeekly: number | null }
+export type MontagemTeacher = { id: string; name: string; load: number; maxWeekly: number | null; /** Disciplinas vinculadas. */ subjectIds: string[] }
 
 export type MontagemData = {
   cls: {
@@ -101,7 +101,8 @@ export async function loadMontagem(tenantId: string, classId: string): Promise<M
               coalesce((SELECT sum(cs.weekly_lessons) FROM teaching_assignments ta
                          JOIN class_subjects cs ON cs.id = ta.class_subject_id
                          JOIN class_groups cg ON cg.id = cs.class_group_id
-                        WHERE ta.teacher_id = t.id AND cg.year = $2 AND cg.active), 0)::int AS load
+                        WHERE ta.teacher_id = t.id AND cg.year = $2 AND cg.active), 0)::int AS load,
+              coalesce((SELECT json_agg(ts.subject_id) FROM teacher_subjects ts WHERE ts.teacher_id = t.id), '[]') AS "subjectIds"
          FROM teachers t WHERE t.tenant_id = $1 AND t.active ORDER BY t.name`,
       [tenantId, cls.year],
     ),

@@ -487,6 +487,10 @@ function SubjectRow({
   withTeachers: boolean
 }) {
   const current = teachers.find((t) => t.id === s.teacherId)
+  const [showAll, setShowAll] = useState(false)
+  // Só quem leciona a disciplina (vínculo); o atual entra sempre. "Ver todos" abre a lista inteira.
+  const linked = teachers.filter((t) => t.subjectIds.includes(s.subjectId) || t.id === s.teacherId)
+  const options = showAll ? teachers : linked
   return (
     <tr>
       <td>
@@ -556,17 +560,23 @@ function SubjectRow({
                 act(() => (v ? assignTeacher(s.classSubjectId, v) : removeAssignment(s.classSubjectId)), v ? 'Professor definido.' : 'Professor removido.')
               }}
             >
-              <option value="">Sem professor</option>
-              {teachers.map((t) => {
+              <option value="">{linked.length === 0 && !showAll ? 'Ninguém vinculado a esta disciplina' : 'Sem professor'}</option>
+              {options.map((t) => {
                 const after = t.id === s.teacherId ? t.load : t.load + s.weekly
                 const over = t.maxWeekly != null && after > t.maxWeekly
+                const isLinked = t.subjectIds.includes(s.subjectId)
                 return (
                   <option key={t.id} value={t.id}>
-                    {t.name} · {t.maxWeekly ? `${after}/${t.maxWeekly}` : `${after} aulas`}{over ? ' ⚠' : ''}
+                    {t.name} · {t.maxWeekly ? `${after}/${t.maxWeekly}` : `${after} aulas`}{over ? ' ⚠' : ''}{showAll && !isLinked ? ' (não vinculado)' : ''}
                   </option>
                 )
               })}
             </select>
+            {canEdit && (
+              <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs text-cinza underline hover:text-marinho" title="Ao escolher alguém de fora da lista, o vínculo com a disciplina é criado">
+                {showAll ? 'só vinculados' : `ver todos (${teachers.length})`}
+              </button>
+            )}
             {current && (
               <span className={cn('text-xs', current.maxWeekly != null && current.load > current.maxWeekly ? 'font-semibold text-vermelho' : 'text-cinza')}>
                 {current.load} aulas no ano{current.maxWeekly ? ` de ${current.maxWeekly}` : ''}

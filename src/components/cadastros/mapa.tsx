@@ -678,11 +678,15 @@ function AssignDrawer({
 }) {
   const [pending, startTransition] = useTransition()
   const [filter, setFilter] = useState('')
+  const [showAll, setShowAll] = useState(false)
   const [weekly, setWeekly] = useState(cs.weekly)
   const [allowDouble, setAllowDouble] = useState(cs.allowDouble)
   const changedLoad = weekly !== cs.weekly || allowDouble !== cs.allowDouble
 
-  const list = teachers.filter((t) => t.name.toLowerCase().includes(filter.trim().toLowerCase()))
+  // Só quem leciona a disciplina (vínculo); "ver todos" abre a lista inteira e, ao escolher, cria o vínculo.
+  const linked = teachers.filter((t) => t.subjectIds.includes(cs.subjectId) || t.id === cs.teacherId)
+  const term = filter.trim().toLowerCase()
+  const list = (showAll ? teachers : linked).filter((t) => t.name.toLowerCase().includes(term))
 
   function act(fn: () => Promise<{ success: boolean; error?: string }>, ok: string) {
     startTransition(async () => {
@@ -735,6 +739,7 @@ function AssignDrawer({
                       <span className="block truncate font-medium text-marinho">
                         {t.name}
                         {current && <span className="ml-1.5 text-xs text-cinza">(atual)</span>}
+                        {showAll && !t.subjectIds.includes(cs.subjectId) && <span className="ml-1.5 text-xs text-dourado-escuro">(não vinculado)</span>}
                       </span>
                       <span className={cn('block text-xs', over ? 'font-semibold text-vermelho' : 'text-cinza')}>
                         {t.load} aulas/sem hoje{!current && ` → ${after} com esta`}
@@ -746,8 +751,13 @@ function AssignDrawer({
                 </li>
               )
             })}
-            {list.length === 0 && <li className="px-3 py-3 text-sm text-cinza">Nenhum professor com esse nome.</li>}
+            {list.length === 0 && (
+              <li className="px-3 py-3 text-sm text-cinza">{showAll || term ? 'Nenhum professor com esse nome.' : `Ninguém vinculado a ${cs.name} ainda.`}</li>
+            )}
           </ul>
+          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs text-cinza underline hover:text-marinho">
+            {showAll ? `Só vinculados a ${cs.name} (${linked.length})` : `Ver todos os professores (${teachers.length})`}
+          </button>
         </section>
 
         <section className="space-y-2 border-t border-areia-escura pt-4">

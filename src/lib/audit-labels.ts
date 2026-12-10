@@ -23,6 +23,7 @@ export const AREA_LABELS: Record<string, string> = {
   school_units: 'Unidade',
   segments: 'Segmento',
   segment_subjects: 'Matriz do segmento',
+  teacher_subjects: 'Disciplinas do professor',
   class_groups: 'Turma',
   class_subjects: 'Disciplina da turma',
   subjects: 'Disciplina',
