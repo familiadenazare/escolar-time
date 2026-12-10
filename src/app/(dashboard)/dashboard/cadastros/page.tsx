@@ -4,9 +4,10 @@ import { getSelectedYear, YEAR_STATUS_LABELS } from '@/lib/academic-year'
 import { listActiveSegments, listActiveTeachers, listActiveUnits } from '@/lib/queries'
 import { isEntityType, loadCounts, loadItems, type EntityType } from '@/lib/cadastros-data'
 import { loadYearsData } from '@/lib/years-data'
+import { loadMapa } from '@/lib/mapa-data'
 import { Gerenciar } from '@/components/cadastros/gerenciar'
+import { Mapa } from '@/components/cadastros/mapa'
 import { YearsManager } from '@/components/years/years-manager'
-import { AssignmentsManager } from '@/components/assignments/assignments-manager'
 import { cn } from '@/lib/utils'
 
 export const metadata = { title: 'Cadastros e Atribuições' }
@@ -24,14 +25,15 @@ type Search = {
 }
 
 const ABAS = [
+  { key: 'mapa', label: 'Mapa' },
   { key: 'gerenciar', label: 'Gerenciar' },
-  { key: 'atribuicoes', label: 'Atribuições' },
 ] as const
 
 export default async function CadastrosPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { tenant_id } = await requireProfile()
   const sp = await searchParams
-  const aba = sp.aba === 'atribuicoes' ? 'atribuicoes' : 'gerenciar'
+  // Mapa é a tela principal; "tipo" na URL abre direto em Gerenciar.
+  const aba = sp.aba === 'gerenciar' || (sp.aba !== 'mapa' && sp.tipo) ? 'gerenciar' : 'mapa'
   const tipo: EntityType = isEntityType(sp.tipo) ? sp.tipo : 'turmas'
 
   const selected = await getSelectedYear(tenant_id)
@@ -50,14 +52,14 @@ export default async function CadastrosPage({ searchParams }: { searchParams: Pr
         <h1 className="page-title">Cadastros e Atribuições</h1>
         <p className="mt-1 text-sm text-cinza">
           Ano letivo de <b className="text-marinho">{year}</b> · {YEAR_STATUS_LABELS[selected.status].toLowerCase()}.
-          Unidades, segmentos, turmas, disciplinas e professores, e quem dá aula de quê.
+          O Mapa mostra tudo de uma vez e é onde se atribui professor; Gerenciar lista cada cadastro.
         </p>
       </div>
       <nav className="flex gap-1" aria-label="Subabas">
         {ABAS.map((a) => (
           <Link
             key={a.key}
-            href={a.key === 'gerenciar' ? `/dashboard/cadastros?tipo=${tipo}` : `/dashboard/cadastros?aba=${a.key}`}
+            href={a.key === 'gerenciar' ? `/dashboard/cadastros?tipo=${tipo}` : '/dashboard/cadastros'}
             aria-current={aba === a.key ? 'page' : undefined}
             className={cn(
               'btn min-h-9 px-3 text-sm',
@@ -71,11 +73,12 @@ export default async function CadastrosPage({ searchParams }: { searchParams: Pr
     </div>
   )
 
-  if (aba === 'atribuicoes') {
+  if (aba === 'mapa') {
+    const mapa = await loadMapa(tenant_id, year)
     return (
       <div className="space-y-6">
         {header}
-        <AssignmentsManager units={units} academicYear={year} embedded />
+        <Mapa data={mapa} year={year} years={selected.years.map((y) => y.year)} />
       </div>
     )
   }
