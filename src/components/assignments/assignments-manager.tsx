@@ -146,7 +146,16 @@ function Modal({
   )
 }
 
-export function AssignmentsManager({ units, academicYear }: { units: Unit[]; academicYear: number }) {
+export function AssignmentsManager({
+  units,
+  academicYear,
+  embedded,
+}: {
+  units: Unit[]
+  academicYear: number
+  /** Dentro de Cadastros: sem o título da página. */
+  embedded?: boolean
+}) {
   const canEdit = useCanEdit()
   const [selectedUnitId, setSelectedUnitId] = useState('')
   const [classGroups, setClassGroups] = useState<RawClassGroup[]>([])
@@ -301,7 +310,7 @@ export function AssignmentsManager({ units, academicYear }: { units: Unit[]; aca
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <h1 className="page-title">Atribuições</h1>
+        {!embedded && <h1 className="page-title">Atribuições</h1>}
         <p className="text-slate text-sm mt-1">
           Vincule professores às disciplinas de cada turma de <b className="text-navy">{academicYear}</b>.
         </p>

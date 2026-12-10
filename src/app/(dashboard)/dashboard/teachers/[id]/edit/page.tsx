@@ -1,31 +1,7 @@
-import { notFound, redirect } from 'next/navigation'
-import { getEditorProfile } from '@/lib/auth/session'
-import { db } from '@/lib/db'
-import { TeacherForm } from '@/components/teachers/teacher-form'
+import { redirect } from 'next/navigation'
 
-export default async function EditTeacherPage({
-  params,
-}: {
-  params: Promise<{ id: string }>
-}) {
-  const editor = await getEditorProfile()
-  if (!editor) redirect('/dashboard/teachers')
-
+// Endereço antigo: o cadastro agora fica em Cadastros e Atribuições.
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const teacher = await db.one<{ id: string; name: string; active: boolean }>(
-    'SELECT id, name, active FROM teachers WHERE id = $1 AND tenant_id = $2',
-    [id, editor.tenant_id],
-  )
-
-  if (!teacher) notFound()
-
-  return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="page-title">Editar Professor</h1>
-        <p className="text-slate text-sm mt-1">Altere os dados do professor.</p>
-      </div>
-      <TeacherForm initialData={teacher} />
-    </div>
-  )
+  redirect(`/dashboard/cadastros?tipo=professores&editar=${id}`)
 }

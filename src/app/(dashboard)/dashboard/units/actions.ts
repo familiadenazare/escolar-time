@@ -20,6 +20,7 @@ export async function createUnit(data: FormData): Promise<ActionResult> {
       [p.tenant_id, data.name, data.code.toUpperCase(), data.address ?? null],
     )
     revalidatePath('/dashboard/units')
+    revalidatePath('/dashboard/cadastros')
   }, UNIQUE)
 }
 
@@ -31,6 +32,7 @@ export async function updateUnit(id: string, data: FormData): Promise<ActionResu
       [data.name, data.code.toUpperCase(), data.address ?? null, id, p.tenant_id],
     )
     revalidatePath('/dashboard/units')
+    revalidatePath('/dashboard/cadastros')
   }, UNIQUE)
 }
 
@@ -43,5 +45,6 @@ export async function toggleUnitStatus(id: string): Promise<ActionResult> {
     )
     if (rows.length === 0) return { success: false, error: 'Unidade não encontrada.' }
     revalidatePath('/dashboard/units')
+    revalidatePath('/dashboard/cadastros')
   })
 }

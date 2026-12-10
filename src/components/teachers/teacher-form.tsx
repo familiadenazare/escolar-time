@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent } from '@/components/ui/card'
+import { FormShell, type EmbeddedFormProps } from '@/components/ui/form-shell'
 import { createTeacher, updateTeacher } from '@/app/(dashboard)/dashboard/teachers/actions'
 
 const teacherSchema = z.object({
@@ -19,7 +19,7 @@ const teacherSchema = z.object({
 
 type TeacherFormValues = z.infer<typeof teacherSchema>
 
-interface TeacherFormProps {
+interface TeacherFormProps extends EmbeddedFormProps {
   initialData?: {
     id: string
     name: string
@@ -27,7 +27,7 @@ interface TeacherFormProps {
   }
 }
 
-export function TeacherForm({ initialData }: TeacherFormProps) {
+export function TeacherForm({ initialData, embedded, onDone, onCancel }: TeacherFormProps) {
   const router = useRouter()
   const isEditing = !!initialData
 
@@ -53,12 +53,12 @@ export function TeacherForm({ initialData }: TeacherFormProps) {
     }
 
     toast.success(isEditing ? 'Professor atualizado!' : 'Professor criado!')
-    router.push('/dashboard/teachers')
+    if (onDone) onDone()
+    else router.push('/dashboard/teachers')
   }
 
   return (
-    <Card className="border border-border shadow-sm">
-      <CardContent className="pt-6">
+    <FormShell embedded={embedded}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           <div className="space-y-1.5">
             <Label htmlFor="name">Nome *</Label>
@@ -76,7 +76,7 @@ export function TeacherForm({ initialData }: TeacherFormProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.push('/dashboard/teachers')}
+              onClick={() => (onCancel ? onCancel() : router.push('/dashboard/teachers'))}
               className="cursor-pointer"
             >
               Cancelar
@@ -97,7 +97,6 @@ export function TeacherForm({ initialData }: TeacherFormProps) {
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+    </FormShell>
   )
 }

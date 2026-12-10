@@ -53,6 +53,7 @@ type SourceClass = {
   active: boolean
   homeroom_teacher_id: string | null
   homeroom_active: boolean | null
+  segment_id: string | null
 }
 
 type SourceGrid = RawTimeGrid & {
@@ -87,8 +88,8 @@ async function copyClass(
 ) {
   const created = await q.one<{ id: string }>(
     `INSERT INTO class_groups
-       (tenant_id, school_unit_id, name, shift, year, active, homeroom_teacher_id, source_class_group_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       (tenant_id, school_unit_id, name, shift, year, active, homeroom_teacher_id, source_class_group_id, segment_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING id`,
     [
       tenantId,
@@ -100,6 +101,7 @@ async function copyClass(
       // Regente só se ainda estiver ativa.
       input.copyHomeroom && source.homeroom_active ? source.homeroom_teacher_id : null,
       source.id,
+      source.segment_id,
     ],
   )
   const newId = created!.id
@@ -211,7 +213,7 @@ export async function prepareAcademicYear(raw: PrepareYearInput): Promise<Prepar
       if (input.sourceYear === null || input.classIds.length === 0) return
 
       const sources = await q.query<SourceClass>(
-        `SELECT cg.id, cg.school_unit_id, cg.name, cg.shift, cg.active, cg.homeroom_teacher_id,
+        `SELECT cg.id, cg.school_unit_id, cg.name, cg.shift, cg.active, cg.homeroom_teacher_id, cg.segment_id,
                 t.active AS homeroom_active
            FROM class_groups cg
            LEFT JOIN teachers t ON t.id = cg.homeroom_teacher_id

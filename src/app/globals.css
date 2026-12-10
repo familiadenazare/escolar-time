@@ -249,6 +249,8 @@
   .tabela { @apply w-full text-sm; }
   .tabela th { @apply border-b border-areia-escura bg-areia px-3 py-3 text-left font-semibold whitespace-nowrap text-cinza; }
   .tabela td { @apply border-b border-areia-escura px-3 py-3 align-top; }
+  .tabela-compacta th, .tabela-compacta td { @apply px-2.5 py-2; }
+  .tabela-compacta tbody tr:hover td { @apply bg-areia/50; }
   .tabela tbody tr:last-child td { border-bottom: 0; }
   .card-acao { @apply flex min-h-28 items-center justify-between gap-4 rounded-xl border-2 border-marinho/25 bg-white p-4 text-marinho no-underline transition hover:-translate-y-0.5 hover:border-marinho hover:bg-marinho hover:text-white hover:shadow-lg active:translate-y-0 active:shadow-none; }
   .card-acao-seta { @apply grid size-10 shrink-0 place-items-center rounded-full bg-marinho text-lg text-white transition group-hover:translate-x-0.5 group-hover:bg-dourado group-hover:text-marinho-escuro; }

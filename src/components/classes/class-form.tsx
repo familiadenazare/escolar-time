@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent } from '@/components/ui/card'
+import { FormShell, type EmbeddedFormProps } from '@/components/ui/form-shell'
 import { cn } from '@/lib/utils'
 import { createClass, updateClass } from '@/app/(dashboard)/dashboard/classes/actions'
 
@@ -30,6 +30,8 @@ const classSchema = z.object({
     message: 'Selecione um turno',
   }),
   year: z.number().int().min(2020, 'Ano inválido').max(2100, 'Ano inválido'),
+  /** Segmento (Infantil, Fundamental I…); '' = sem segmento. */
+  segment_id: z.string(),
   homeroom_teacher_id: z.string(),
 })
 
@@ -37,10 +39,12 @@ type ClassFormValues = z.infer<typeof classSchema>
 
 type Unit = { id: string; name: string }
 type Teacher = { id: string; name: string }
+type Segment = { id: string; name: string }
 
-interface ClassFormProps {
+interface ClassFormProps extends EmbeddedFormProps {
   units: Unit[]
   teachers: Teacher[]
+  segments: Segment[]
   /** Anos letivos cadastrados (Cadastros › Anos letivos). */
   years: number[]
   /** Ano letivo sugerido: o que está aberto no menu (nova turma) ou o da turma. */
@@ -52,6 +56,7 @@ interface ClassFormProps {
     year: number
     active: boolean
     school_unit_id: string
+    segment_id: string | null
     homeroom_teacher_id: string | null
   }
 }
@@ -62,7 +67,17 @@ const selectClassName = cn(
   'disabled:pointer-events-none disabled:opacity-50'
 )
 
-export function ClassForm({ units, teachers, years, defaultYear, initialData }: ClassFormProps) {
+export function ClassForm({
+  units,
+  teachers,
+  segments,
+  years,
+  defaultYear,
+  initialData,
+  embedded,
+  onDone,
+  onCancel,
+}: ClassFormProps) {
   const yearOptions = years.includes(defaultYear) ? years : [defaultYear, ...years]
   const router = useRouter()
   const isEditing = !!initialData
@@ -78,6 +93,7 @@ export function ClassForm({ units, teachers, years, defaultYear, initialData }: 
       name: initialData?.name ?? '',
       shift: (initialData?.shift as ClassFormValues['shift']) ?? undefined,
       year: initialData?.year ?? defaultYear,
+      segment_id: initialData?.segment_id ?? '',
       homeroom_teacher_id: initialData?.homeroom_teacher_id ?? '',
     },
   })
@@ -93,12 +109,12 @@ export function ClassForm({ units, teachers, years, defaultYear, initialData }: 
     }
 
     toast.success(isEditing ? 'Turma atualizada!' : 'Turma criada!')
-    router.push('/dashboard/classes')
+    if (onDone) onDone()
+    else router.push('/dashboard/cadastros?tipo=turmas')
   }
 
   return (
-    <Card className="border border-border shadow-sm">
-      <CardContent className="pt-6">
+    <FormShell embedded={embedded}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           {/* Unidade Escolar */}
           <div className="space-y-1.5">
@@ -118,6 +134,19 @@ export function ClassForm({ units, teachers, years, defaultYear, initialData }: 
             {errors.school_unit_id && (
               <p className="text-xs text-red-500">{errors.school_unit_id.message}</p>
             )}
+          </div>
+
+          {/* Segmento */}
+          <div className="space-y-1.5">
+            <Label htmlFor="segment_id">Segmento</Label>
+            <select id="segment_id" className={selectClassName} {...register('segment_id')}>
+              <option value="">Sem segmento</option>
+              {segments.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Nome */}
@@ -201,7 +230,7 @@ export function ClassForm({ units, teachers, years, defaultYear, initialData }: 
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.push('/dashboard/classes')}
+              onClick={() => (onCancel ? onCancel() : router.push('/dashboard/cadastros?tipo=turmas'))}
               className="cursor-pointer"
             >
               Cancelar
@@ -222,7 +251,6 @@ export function ClassForm({ units, teachers, years, defaultYear, initialData }: 
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+    </FormShell>
   )
 }

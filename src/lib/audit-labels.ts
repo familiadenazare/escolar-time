@@ -21,6 +21,7 @@ export type AuditEntry = {
 export const AREA_LABELS: Record<string, string> = {
   academic_years: 'Ano letivo',
   school_units: 'Unidade',
+  segments: 'Segmento',
   class_groups: 'Turma',
   class_subjects: 'Disciplina da turma',
   subjects: 'Disciplina',
@@ -59,6 +60,8 @@ const FIELD_LABELS: Record<string, string> = {
   slug: 'Identificador',
   homeroom_teacher_id: 'Professora regente',
   school_unit_id: 'Unidade',
+  segment_id: 'Segmento',
+  sort_order: 'Ordem',
   class_group_id: 'Turma',
   subject_id: 'Disciplina',
   teacher_id: 'Professor',

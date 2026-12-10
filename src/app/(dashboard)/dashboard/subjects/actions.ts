@@ -19,6 +19,7 @@ export async function createSubject(data: FormData): Promise<ActionResult> {
       [p.tenant_id, data.name, data.code.toUpperCase(), data.color, data.active ?? true],
     )
     revalidatePath('/dashboard/subjects')
+    revalidatePath('/dashboard/cadastros')
   })
 }
 
@@ -30,6 +31,7 @@ export async function updateSubject(id: string, data: FormData): Promise<ActionR
       [data.name, data.code.toUpperCase(), data.color, data.active ?? true, id, p.tenant_id],
     )
     revalidatePath('/dashboard/subjects')
+    revalidatePath('/dashboard/cadastros')
   })
 }
 
@@ -42,5 +44,6 @@ export async function toggleSubjectStatus(id: string): Promise<ActionResult> {
     )
     if (rows.length === 0) return { success: false, error: 'Disciplina não encontrada.' }
     revalidatePath('/dashboard/subjects')
+    revalidatePath('/dashboard/cadastros')
   })
 }
