@@ -17,7 +17,7 @@ import {
   setHomeroomTeacher,
   updateClassSubject,
 } from '@/app/(dashboard)/dashboard/assignments/actions'
-import { applySegmentMatrix, copyGridFromClass, setGroupKey } from '@/app/(dashboard)/dashboard/cadastros/turmas/actions'
+import { applySegmentMatrix, copyGridFromClass, copySubjectsFromClass, setGroupKey } from '@/app/(dashboard)/dashboard/cadastros/turmas/actions'
 import type { MontagemData, MontagemSubject } from '@/lib/montagem-data'
 import { cn } from '@/lib/utils'
 
@@ -85,38 +85,37 @@ export function MontagemTurma({
   return (
     <div className="space-y-5">
       <div>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="page-title flex items-center gap-3">
-              <span className="inline-block h-7 w-1.5 rounded-full" style={{ background: cls.segmentColor ?? '#212F5C' }} />
-              {cls.name}
-            </h1>
-            <p className="mt-1 text-sm text-cinza">
-              {cls.unitName} · {cls.segmentName ?? 'sem segmento'} · {cls.shift ? SHIFT[cls.shift] : 'sem turno'} · {cls.year}
-              {!cls.active && ' · inativa'}
-            </p>
-          </div>
-          <span className={cn('chip', done === 5 ? 'bg-verde/10 text-verde' : 'bg-dourado/20 text-dourado-escuro')}>{done} de 5 passos</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 className="page-title flex items-center gap-2 text-xl sm:text-2xl">
+            <span className="inline-block h-5 w-1.5 rounded-full" style={{ background: cls.segmentColor ?? '#212F5C' }} />
+            {cls.name}
+          </h1>
+          <span className="text-xs text-cinza">
+            {cls.unitName} · {cls.segmentName ?? 'sem segmento'} · {cls.shift ? SHIFT[cls.shift] : 'sem turno'} · {cls.year}
+            {!cls.active && ' · inativa'}
+          </span>
+          <span className={cn('chip ml-auto', done === 5 ? 'bg-verde/10 text-verde' : 'bg-dourado/20 text-dourado-escuro')}>{done} de 5 passos</span>
         </div>
       </div>
 
       {/* Barra de passos */}
-      <ol className="grid gap-1.5 sm:grid-cols-5" aria-label="Passos da montagem">
+      <ol className="flex gap-1 overflow-x-auto" aria-label="Passos da montagem">
         {steps.map((s) => (
-          <li key={s.n}>
+          <li key={s.n} className="min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setStep(s.n)}
               aria-current={step === s.n ? 'step' : undefined}
+              title={s.hint}
               className={cn(
-                'flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition',
-                step === s.n ? 'border-marinho bg-marinho text-white shadow' : 'border-areia-escura bg-white text-marinho hover:border-marinho/50'
+                'flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition',
+                step === s.n ? 'border-marinho bg-marinho text-white' : 'border-areia-escura bg-white text-marinho hover:border-marinho/50'
               )}
             >
-              <StepMark n={s.n} state={s.state} current={step === s.n} />
+              <StepMark n={s.n} state={s.state} current={step === s.n} small />
               <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold">{s.label}</span>
-                <span className={cn('block truncate text-[11px]', step === s.n ? 'text-white/80' : 'text-cinza')}>{s.hint}</span>
+                <span className="block truncate text-xs font-semibold">{s.label}</span>
+                <span className={cn('hidden truncate text-[10px] lg:block', step === s.n ? 'text-white/80' : 'text-cinza')}>{s.hint}</span>
               </span>
             </button>
           </li>
@@ -302,44 +301,12 @@ function MatrixTable({
   total: number
   withTeachers: boolean
 }) {
-  const { cls, subjects, teachers, catalog, matrix } = data
-  const [newSubject, setNewSubject] = useState('')
-  const [newWeekly, setNewWeekly] = useState(2)
-  const available = catalog.filter((s) => !subjects.some((x) => x.subjectId === s.id))
-  const missingFromMatrix = matrix.filter((m) => !subjects.some((s) => s.subjectId === m.subjectId))
+  const { subjects, teachers } = data
   const diff = capacity === null ? null : total - capacity
 
   return (
     <div className="space-y-3">
-      {canEdit && !withTeachers && cls.segmentId && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-areia-escura bg-areia px-3 py-2 text-sm">
-          {matrix.length === 0 ? (
-            <>
-              <span className="text-cinza">O segmento {cls.segmentName} ainda não tem matriz curricular.</span>
-              <Link href={`/dashboard/cadastros/segmentos/${cls.segmentId}`} className="font-semibold text-marinho underline">Montar a matriz</Link>
-            </>
-          ) : missingFromMatrix.length === 0 ? (
-            <span className="text-verde"><Check className="mr-1 inline h-4 w-4" />Todas as disciplinas da matriz de {cls.segmentName} estão na turma.</span>
-          ) : (
-            <>
-              <span className="text-cinza">Faltam {missingFromMatrix.length} disciplina(s) da matriz de {cls.segmentName}: {missingFromMatrix.map((m) => `${m.name} (${m.weekly})`).join(', ')}.</span>
-              <button
-                className="btn-gold min-h-8 px-3 text-xs"
-                disabled={pending}
-                onClick={() =>
-                  act(async () => {
-                    const r = await applySegmentMatrix(cls.id)
-                    if (r.success) toast.success(`${r.added ?? 0} disciplina(s) adicionada(s).`)
-                    return r
-                  })
-                }
-              >
-                <Wand2 className="h-3.5 w-3.5" /> Aplicar a matriz
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      {canEdit && !withTeachers && <SubjectPool data={data} pending={pending} act={act} />}
 
       <div className="card overflow-x-auto p-0">
         <table className="tabela tabela-compacta">
@@ -379,31 +346,124 @@ function MatrixTable({
         </table>
       </div>
 
-      {canEdit && !withTeachers && (
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-56 flex-1">
-            <label className="label" htmlFor="mt-subject">Adicionar disciplina</label>
-            <select id="mt-subject" className="input min-h-10" value={newSubject} onChange={(e) => setNewSubject(e.target.value)}>
-              <option value="">Escolha…</option>
-              {available.map((s) => (
-                <option key={s.id} value={s.id}>{s.name}</option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="label" htmlFor="mt-weekly">Aulas / semana</label>
-            <input id="mt-weekly" type="number" min={1} max={40} value={newWeekly} onChange={(e) => setNewWeekly(Number(e.target.value))} className="input min-h-10 w-24 text-center" />
-          </div>
-          <button
-            className="btn-primary min-h-10"
-            disabled={!newSubject || pending || newWeekly < 1}
-            onClick={() => {
-              const id = newSubject
-              setNewSubject('')
-              act(() => addSubjectToClass(cls.id, id, newWeekly, false), 'Disciplina adicionada.')
-            }}
-          >
-            <Plus className="h-4 w-4" /> Adicionar
+    </div>
+  )
+}
+
+// ─── Painel de disciplinas: de onde escolher (todas, matriz do segmento, outra turma) ──
+
+type PoolSource = { kind: 'all' } | { kind: 'matrix' } | { kind: 'class'; id: string }
+
+function SubjectPool({ data, pending, act }: { data: MontagemData; pending: boolean; act: (fn: () => Promise<Result>, ok?: string) => void }) {
+  const { cls, subjects, catalog, matrix, others } = data
+  const [source, setSource] = useState<PoolSource>(() => (matrix.length > 0 ? { kind: 'matrix' } : others[0] ? { kind: 'class', id: others[0].id } : { kind: 'all' }))
+  const [q, setQ] = useState('')
+  const inClass = new Set(subjects.map((s) => s.subjectId))
+  const byId = new Map(catalog.map((c) => [c.id, c]))
+  const other = source.kind === 'class' ? others.find((o) => o.id === source.id) : null
+
+  // Itens do painel: nome + carga sugerida (da matriz ou da turma de origem).
+  type PoolItem = { id: string; name: string; color: string | null; weekly: number | null; allowDouble: boolean }
+  let items: PoolItem[]
+  if (source.kind === 'matrix') {
+    items = matrix.map((m) => ({ id: m.subjectId, name: m.name, color: byId.get(m.subjectId)?.color ?? null, weekly: m.weekly, allowDouble: m.allowDouble }))
+  } else if (other) {
+    items = other.subjects.map((x) => ({ id: x.subjectId, name: byId.get(x.subjectId)?.name ?? '?', color: byId.get(x.subjectId)?.color ?? null, weekly: x.weekly, allowDouble: x.allowDouble }))
+  } else {
+    const m = new Map(matrix.map((x) => [x.subjectId, x]))
+    items = catalog.map((c) => ({ id: c.id, name: c.name, color: c.color, weekly: m.get(c.id)?.weekly ?? null, allowDouble: m.get(c.id)?.allowDouble ?? false }))
+  }
+  const term = q.trim().toLowerCase()
+  items = items.filter((i) => !term || i.name.toLowerCase().includes(term)).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+  const missing = items.filter((i) => !inClass.has(i.id))
+
+  function addAll() {
+    if (source.kind === 'matrix') {
+      act(async () => {
+        const r = await applySegmentMatrix(cls.id)
+        if (r.success) toast.success(`${r.added ?? 0} disciplina(s) adicionada(s).`)
+        return r
+      })
+    } else if (other) {
+      act(async () => {
+        const r = await copySubjectsFromClass(cls.id, other.id)
+        if (r.success) toast.success(`${r.added ?? 0} disciplina(s) copiada(s) de ${other.name}.`)
+        return r
+      })
+    }
+  }
+
+  const tab = (active: boolean) =>
+    cn('rounded-lg px-3 py-1.5 text-sm font-medium transition', active ? 'bg-marinho text-white' : 'bg-white text-marinho hover:bg-areia border border-areia-escura')
+
+  return (
+    <div className="space-y-3 rounded-xl border border-marinho/20 bg-areia/60 p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-semibold text-marinho">Escolha as disciplinas:</span>
+        <button type="button" className={tab(source.kind === 'all')} onClick={() => setSource({ kind: 'all' })}>
+          Todas ({catalog.length})
+        </button>
+        {cls.segmentId && (
+          <button type="button" className={tab(source.kind === 'matrix')} onClick={() => setSource({ kind: 'matrix' })} title={matrix.length === 0 ? 'O segmento ainda não tem matriz' : undefined}>
+            Matriz do {cls.segmentName} ({matrix.length})
+          </button>
+        )}
+        {others.length > 0 && (
+          <span className="flex items-center gap-1">
+            <button type="button" className={tab(source.kind === 'class')} onClick={() => setSource({ kind: 'class', id: other?.id ?? others[0]!.id })}>
+              De outra turma
+            </button>
+            {source.kind === 'class' && (
+              <select className="input min-h-9 w-auto py-1 text-sm" value={source.id} onChange={(e) => setSource({ kind: 'class', id: e.target.value })} aria-label="Turma de origem">
+                {others.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name} · {o.segmentName ?? 'sem segmento'} · {o.subjects.length} disc.
+                  </option>
+                ))}
+              </select>
+            )}
+          </span>
+        )}
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filtrar…" aria-label="Filtrar disciplinas" className="input ml-auto min-h-9 w-40 py-1 text-sm" />
+      </div>
+
+      {source.kind === 'matrix' && matrix.length === 0 && (
+        <p className="text-sm text-cinza">
+          O segmento {cls.segmentName} ainda não tem matriz curricular.{' '}
+          <Link href={`/dashboard/cadastros/segmentos/${cls.segmentId}`} className="font-semibold text-marinho underline">Montar a matriz</Link> para preencher todas as turmas de uma vez.
+        </p>
+      )}
+      {items.length === 0 && !(source.kind === 'matrix' && matrix.length === 0) && <p className="text-sm text-cinza">Nenhuma disciplina encontrada.</p>}
+
+      <ul className="grid gap-1.5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+        {items.map((i) => {
+          const added = inClass.has(i.id)
+          return (
+            <li key={i.id}>
+              <button
+                type="button"
+                disabled={added || pending}
+                onClick={() => act(() => addSubjectToClass(cls.id, i.id, i.weekly ?? 2, i.allowDouble), `${i.name} adicionada.`)}
+                title={added ? 'Já está na turma' : `Adicionar com ${i.weekly ?? 2} aula(s) por semana`}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg border-l-[3px] px-2.5 py-1.5 text-left text-sm transition',
+                  added ? 'border border-l-[3px] border-areia-escura bg-white/60 text-cinza' : 'bg-white text-marinho shadow-sm hover:-translate-y-px hover:shadow'
+                )}
+                style={{ borderLeftColor: i.color ?? '#5D6678' }}
+              >
+                {added ? <Check className="h-3.5 w-3.5 shrink-0 text-verde" /> : <Plus className="h-3.5 w-3.5 shrink-0 text-marinho/60" />}
+                <span className="min-w-0 flex-1 truncate font-medium">{i.name}</span>
+                <span className="shrink-0 text-xs tabular-nums text-cinza">{i.weekly != null ? `${i.weekly}/sem` : ''}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+
+      {source.kind !== 'all' && missing.length > 0 && (
+        <div className="flex justify-end">
+          <button type="button" className="btn-gold min-h-9" disabled={pending} onClick={addAll}>
+            <Wand2 className="h-4 w-4" /> Adicionar as {missing.length} que faltam
           </button>
         </div>
       )}
@@ -582,12 +642,12 @@ function StepMark({ n, state, current, small }: { n: number; state: StepState; c
 
 function Section({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   return (
-    <section className="card space-y-4">
-      <div>
-        <h2 className="text-base font-semibold text-marinho">{title}</h2>
-        <p className="text-sm text-cinza">{subtitle}</p>
+    <section className="card space-y-4 p-0">
+      <div className="rounded-t-xl border-b-4 border-dourado bg-marinho px-4 py-3 text-white">
+        <h2 className="text-lg font-bold">{title}</h2>
+        <p className="text-sm text-white/80">{subtitle}</p>
       </div>
-      {children}
+      <div className="space-y-4 px-4 pb-4">{children}</div>
     </section>
   )
 }
