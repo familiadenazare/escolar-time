@@ -82,6 +82,8 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
   const [q, setQ] = useState('')
   const [onlyPending, setOnlyPending] = useState(false)
   const [drawer, setDrawer] = useState<DrawerState>(null)
+  // Celular: um nível por vez (unidade → segmento → turma), com trilha no topo.
+  const [path, setPath] = useState<{ unit?: string; segment?: string; cls?: string }>({})
   const openRaw = useSyncExternalStore(subscribeOpen, getOpenSnapshot, () => '')
   const open = useMemo<Record<string, boolean>>(() => {
     try {
@@ -178,6 +180,22 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
 
       {data.units.length === 0 && <div className="card py-10 text-center text-sm text-cinza">Nenhuma unidade ativa.</div>}
 
+      {/* Celular: acordeão com trilha */}
+      <div className="md:hidden">
+        <MobileMapa
+          data={data}
+          year={year}
+          path={path}
+          setPath={setPath}
+          searching={searching}
+          onlyPending={onlyPending}
+          classMatches={classMatches}
+          hit={hit}
+          canEdit={canEdit}
+          setDrawer={setDrawer}
+        />
+      </div>
+
       {data.units.map((u) => {
         const groups = [
           ...u.segments.map((s) => ({ key: s.id, name: s.name, code: s.code, color: s.color, classes: s.classes, segmentless: false })),
@@ -197,7 +215,7 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
         if ((searching || onlyPending) && groups.length === 0) return null
 
         return (
-          <section key={u.id} className="space-y-2">
+          <section key={u.id} className="hidden space-y-2 md:block">
             <div className="card flex flex-wrap items-center gap-3 border-l-4 py-3" style={{ borderLeftColor: '#048BA8' }}>
               <button className="btn-ghost min-h-0 cursor-pointer px-1 py-1" onClick={() => toggle(uKey, 'unit')} aria-expanded={uOpen} aria-label={uOpen ? 'Recolher' : 'Abrir'}>
                 {uOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -254,7 +272,6 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
                             const cOpen = searching || isOpen(cKey, 'class')
                             const issues = classIssues(c, g.segmentless)
                             const weekly = c.subjects.reduce((n, s) => n + s.weekly, 0)
-                            const teachers = teachersOf(c)
                             return (
                               <div key={c.id} className="space-y-2">
                                 <div className={cn('card flex flex-wrap items-center gap-2.5 border-l-4 py-2.5', !c.active && 'opacity-60')} style={{ borderLeftColor: '#212F5C' }}>
@@ -287,73 +304,7 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
                                 </div>
 
                                 {cOpen && (
-                                  <div className="ml-3 grid gap-2 border-l-2 border-areia-escura pl-4 sm:ml-5 lg:grid-cols-[3fr_2fr]">
-                                    <div className="rounded-xl border border-dashed border-areia-escura bg-white p-3">
-                                      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-bold tracking-wide text-cinza uppercase">
-                                        <span>Disciplinas · {c.subjects.length}</span>
-                                        {canEdit && (
-                                          <button className="btn-ghost min-h-0 px-1.5 py-0.5 text-[11px] font-semibold tracking-normal normal-case" onClick={() => setDrawer({ kind: 'add-subject', cls: c })}>
-                                            <Plus className="h-3.5 w-3.5" /> disciplina
-                                          </button>
-                                        )}
-                                      </div>
-                                      {c.subjects.length === 0 ? (
-                                        <p className="text-xs text-cinza">Nenhuma disciplina ainda.</p>
-                                      ) : (
-                                        <div className="flex flex-wrap gap-1.5">
-                                          {c.subjects.map((s) => (
-                                            <button
-                                              key={s.classSubjectId}
-                                              disabled={!canEdit}
-                                              onClick={() => setDrawer({ kind: 'assign', cls: c, cs: s })}
-                                              title={canEdit ? 'Atribuir professor' : undefined}
-                                              className={cn(
-                                                'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-xs transition disabled:cursor-default',
-                                                s.teacherId ? 'border-areia-escura bg-areia hover:border-marinho' : 'border-dourado/50 bg-dourado/15 hover:border-dourado-escuro',
-                                                (hit(s.name) || hit(s.teacherName)) && 'ring-2 ring-dourado',
-                                              )}
-                                            >
-                                              <i className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.color }} aria-hidden />
-                                              <span className="font-medium text-marinho">{s.name}</span>
-                                              <span className={cn('text-cinza', !s.teacherId && 'font-semibold text-dourado-escuro')}>
-                                                {s.weekly} · {s.teacherName ?? 'sem professor'}
-                                              </span>
-                                            </button>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                    <div className="rounded-xl border border-dashed border-areia-escura bg-white p-3">
-                                      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-bold tracking-wide text-cinza uppercase">
-                                        <span>Professores · {teachers.length}</span>
-                                        {canEdit && (
-                                          <button className="btn-ghost min-h-0 px-1.5 py-0.5 text-[11px] font-semibold tracking-normal normal-case" onClick={() => setDrawer({ kind: 'homeroom', cls: c })}>
-                                            regente
-                                          </button>
-                                        )}
-                                      </div>
-                                      {teachers.length === 0 ? (
-                                        <p className="text-xs text-cinza">Ninguém atribuído ainda.</p>
-                                      ) : (
-                                        <div className="flex flex-wrap gap-1.5">
-                                          {teachers.map((t) => (
-                                            <Link
-                                              key={t.id}
-                                              href={`/dashboard/teachers/${t.id}`}
-                                              className={cn('inline-flex items-center gap-1.5 rounded-full border border-areia-escura bg-white py-0.5 pr-2.5 pl-0.5 text-xs text-marinho hover:border-marinho', hit(t.name) && 'ring-2 ring-dourado')}
-                                            >
-                                              <span className="grid h-5 w-5 place-items-center rounded-full bg-marinho text-[9px] font-bold text-white">{initials(t.name)}</span>
-                                              {t.name}
-                                              <span className="text-cinza">
-                                                {t.lessons > 0 && `${t.lessons} aulas`}
-                                                {t.homeroom && (t.lessons > 0 ? ' · regente' : 'regente')}
-                                              </span>
-                                            </Link>
-                                          ))}
-                                        </div>
-                                      )}
-                                    </div>
-                                  </div>
+                                  <ClassBlocks c={c} canEdit={canEdit} hit={hit} setDrawer={setDrawer} />
                                 )}
                               </div>
                             )
@@ -412,6 +363,243 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
             }
           />
         </Drawer>
+      )}
+    </div>
+  )
+}
+
+
+/** Blocos Disciplinas e Professores de uma turma (árvore no computador e acordeão no celular). */
+function ClassBlocks({
+  c,
+  canEdit,
+  hit,
+  setDrawer,
+  flat,
+}: {
+  c: MapaClass
+  canEdit: boolean
+  hit: (text: string | null | undefined) => boolean
+  setDrawer: (d: DrawerState) => void
+  /** Sem a linha-guia da árvore (celular). */
+  flat?: boolean
+}) {
+  const teachers = teachersOf(c)
+  return (
+    <div className={cn("grid gap-2", !flat && "ml-3 border-l-2 border-areia-escura pl-4 sm:ml-5 lg:grid-cols-[3fr_2fr]")}>
+      <div className="rounded-xl border border-dashed border-areia-escura bg-white p-3">
+        <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-bold tracking-wide text-cinza uppercase">
+          <span>Disciplinas · {c.subjects.length}</span>
+          {canEdit && (
+            <button className="btn-ghost min-h-0 px-1.5 py-0.5 text-[11px] font-semibold tracking-normal normal-case" onClick={() => setDrawer({ kind: 'add-subject', cls: c })}>
+              <Plus className="h-3.5 w-3.5" /> disciplina
+            </button>
+          )}
+        </div>
+        {c.subjects.length === 0 ? (
+          <p className="text-xs text-cinza">Nenhuma disciplina ainda.</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {c.subjects.map((s) => (
+              <button
+                key={s.classSubjectId}
+                disabled={!canEdit}
+                onClick={() => setDrawer({ kind: 'assign', cls: c, cs: s })}
+                title={canEdit ? 'Atribuir professor' : undefined}
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-1 text-left text-xs transition disabled:cursor-default',
+                  s.teacherId ? 'border-areia-escura bg-areia hover:border-marinho' : 'border-dourado/50 bg-dourado/15 hover:border-dourado-escuro',
+                  (hit(s.name) || hit(s.teacherName)) && 'ring-2 ring-dourado',
+                )}
+              >
+                <i className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.color }} aria-hidden />
+                <span className="font-medium text-marinho">{s.name}</span>
+                <span className={cn('text-cinza', !s.teacherId && 'font-semibold text-dourado-escuro')}>
+                  {s.weekly} · {s.teacherName ?? 'sem professor'}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="rounded-xl border border-dashed border-areia-escura bg-white p-3">
+        <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-bold tracking-wide text-cinza uppercase">
+          <span>Professores · {teachers.length}</span>
+          {canEdit && (
+            <button className="btn-ghost min-h-0 px-1.5 py-0.5 text-[11px] font-semibold tracking-normal normal-case" onClick={() => setDrawer({ kind: 'homeroom', cls: c })}>
+              regente
+            </button>
+          )}
+        </div>
+        {teachers.length === 0 ? (
+          <p className="text-xs text-cinza">Ninguém atribuído ainda.</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {teachers.map((t) => (
+              <Link
+                key={t.id}
+                href={`/dashboard/teachers/${t.id}`}
+                className={cn('inline-flex items-center gap-1.5 rounded-full border border-areia-escura bg-white py-0.5 pr-2.5 pl-0.5 text-xs text-marinho hover:border-marinho', hit(t.name) && 'ring-2 ring-dourado')}
+              >
+                <span className="grid h-5 w-5 place-items-center rounded-full bg-marinho text-[9px] font-bold text-white">{initials(t.name)}</span>
+                {t.name}
+                <span className="text-cinza">
+                  {t.lessons > 0 && `${t.lessons} aulas`}
+                  {t.homeroom && (t.lessons > 0 ? ' · regente' : 'regente')}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Celular: um nível por vez ────────────────────────────────────────────────
+
+type Path = { unit?: string; segment?: string; cls?: string }
+
+function MobileMapa({
+  data,
+  year,
+  path,
+  setPath,
+  searching,
+  onlyPending,
+  classMatches,
+  hit,
+  canEdit,
+  setDrawer,
+}: {
+  data: MapaData
+  year: number
+  path: Path
+  setPath: (p: Path) => void
+  searching: boolean
+  onlyPending: boolean
+  classMatches: (c: MapaClass) => boolean
+  hit: (text: string | null | undefined) => boolean
+  canEdit: boolean
+  setDrawer: (d: DrawerState) => void
+}) {
+  const unit = data.units.find((u) => u.id === path.unit)
+  const groups = unit
+    ? [
+        ...unit.segments.map((s) => ({ key: s.id, name: s.name, color: s.color, classes: s.classes, segmentless: false })),
+        ...(unit.unassigned.length > 0 ? [{ key: NO_SEGMENT, name: 'Sem segmento', color: '#B7791F', classes: unit.unassigned, segmentless: true }] : []),
+      ]
+    : []
+  const group = groups.find((g) => g.key === path.segment)
+  const allClasses = data.units.flatMap((u) => [
+    ...u.segments.flatMap((s) => s.classes.map((c) => ({ c, segmentless: false, where: `${u.name} · ${s.name}` }))),
+    ...u.unassigned.map((c) => ({ c, segmentless: true, where: `${u.name} · sem segmento` })),
+  ])
+  const cls = allClasses.find((x) => x.c.id === path.cls)
+
+  const Row = ({ color, title, sub, chip, onClick }: { color: string; title: string; sub: string; chip?: { text: string; ok?: boolean }; onClick: () => void }) => (
+    <button type="button" onClick={onClick} className="card flex w-full items-center gap-3 border-l-4 py-3 text-left" style={{ borderLeftColor: color }}>
+      <span className="min-w-0 flex-1">
+        <span className={cn('block text-sm font-semibold text-marinho', hit(title) && 'bg-dourado-claro')}>{title}</span>
+        <span className="block text-xs text-cinza">{sub}</span>
+        {chip && <span className={cn('chip mt-1', chip.ok ? 'bg-verde/10 text-verde' : 'bg-dourado/20 text-dourado-escuro')}>{chip.text}</span>}
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-cinza" />
+    </button>
+  )
+
+  const crumbs: { label: string; to: Path }[] = [{ label: 'Unidades', to: {} }]
+  if (unit) crumbs.push({ label: unit.name, to: { unit: unit.id } })
+  if (unit && group) crumbs.push({ label: group.name, to: { unit: unit.id, segment: group.key } })
+  if (cls) crumbs.push({ label: cls.c.name, to: path })
+
+  // Busca ou "só pendências": lista direta das turmas que batem, sem descer nível a nível.
+  const filtered = searching || onlyPending
+  const list = filtered ? allClasses.filter((x) => classMatches(x.c) && (!onlyPending || classIssues(x.c, x.segmentless).length > 0)) : []
+
+  return (
+    <div className="space-y-2">
+      {!filtered && (
+        <nav aria-label="Trilha" className="flex flex-wrap items-center gap-1 text-xs text-cinza">
+          {crumbs.map((cr, i) => (
+            <span key={i} className="flex items-center gap-1">
+              {i > 0 && <ChevronRight className="h-3 w-3" />}
+              {i === crumbs.length - 1 ? (
+                <b className="text-marinho">{cr.label}</b>
+              ) : (
+                <button type="button" className="underline" onClick={() => setPath(cr.to)}>{cr.label}</button>
+              )}
+            </span>
+          ))}
+        </nav>
+      )}
+
+      {filtered && (
+        <>
+          {list.length === 0 && <p className="py-4 text-center text-sm text-cinza">Nenhuma turma encontrada.</p>}
+          {list.map(({ c, segmentless, where }) => {
+            const issues = classIssues(c, segmentless)
+            return (
+              <div key={c.id} className="space-y-2">
+                <Row color="#212F5C" title={c.name} sub={where} chip={issues.length ? { text: issues.join(' · ') } : { text: 'tudo em ordem', ok: true }} onClick={() => setPath({ unit: data.units.find((u) => u.segments.some((s) => s.classes.includes(c)) || u.unassigned.includes(c))?.id, segment: segmentless ? NO_SEGMENT : data.units.flatMap((u) => u.segments).find((s) => s.classes.includes(c))?.id, cls: c.id })} />
+              </div>
+            )
+          })}
+        </>
+      )}
+
+      {!filtered && !unit &&
+        data.units.map((u) => {
+          const n = u.segments.reduce((x, s) => x + s.classes.length, 0) + u.unassigned.length
+          const pend = u.segments.reduce((x, s) => x + s.classes.filter((c) => classIssues(c, false).length > 0).length, 0) + u.unassigned.length
+          return <Row key={u.id} color="#048BA8" title={u.name} sub={`${plural(u.segments.length, 'segmento', 'segmentos')} · ${plural(n, 'turma', 'turmas')} em ${year}`} chip={n === 0 ? undefined : pend > 0 ? { text: plural(pend, 'turma com pendência', 'turmas com pendências') } : { text: 'tudo em ordem', ok: true }} onClick={() => setPath({ unit: u.id })} />
+        })}
+
+      {!filtered && unit && !group && (
+        <>
+          {groups.length === 0 && <p className="py-4 text-center text-sm text-cinza">Nenhuma turma nesta unidade em {year}.</p>}
+          {groups.map((g) => {
+            const pend = g.classes.filter((c) => classIssues(c, g.segmentless).length > 0).length
+            return <Row key={g.key} color={g.color} title={g.name} sub={plural(g.classes.length, 'turma', 'turmas')} chip={g.segmentless ? { text: 'classificar em Editar' } : pend > 0 ? { text: plural(pend, 'pendência', 'pendências') } : { text: 'tudo atribuído', ok: true }} onClick={() => setPath({ unit: unit.id, segment: g.key })} />
+          })}
+          {canEdit && (
+            <button className="btn-outline w-full" onClick={() => setDrawer({ kind: 'new-class', unitId: unit.id, segmentId: null })}>
+              <Plus className="h-4 w-4" /> Nova turma em {unit.name}
+            </button>
+          )}
+        </>
+      )}
+
+      {!filtered && unit && group && !cls && (
+        <>
+          {group.classes.map((c) => {
+            const issues = classIssues(c, group.segmentless)
+            return <Row key={c.id} color="#212F5C" title={c.name} sub={`${c.shift ? SHIFT[c.shift] ?? c.shift : 'sem turno'}${c.homeroomName ? ` · regente ${c.homeroomName}` : ''}`} chip={issues.length ? { text: issues.join(' · ') } : { text: 'tudo em ordem', ok: true }} onClick={() => setPath({ ...path, cls: c.id })} />
+          })}
+          {canEdit && !group.segmentless && (
+            <button className="btn-outline w-full" onClick={() => setDrawer({ kind: 'new-class', unitId: unit.id, segmentId: group.key })}>
+              <Plus className="h-4 w-4" /> Nova turma em {group.name}
+            </button>
+          )}
+        </>
+      )}
+
+      {cls && (
+        <div className="space-y-2">
+          <div className="card flex flex-wrap items-center gap-2 border-l-4 py-2.5" style={{ borderLeftColor: '#212F5C' }}>
+            <h4 className="text-sm font-semibold text-marinho">{cls.c.name}</h4>
+            <span className="text-xs text-cinza">{cls.where}</span>
+            {classIssues(cls.c, cls.segmentless).map((i) => (
+              <span key={i} className="chip bg-dourado/20 text-dourado-escuro">{i}</span>
+            ))}
+            {canEdit && (
+              <button className="btn-ghost ml-auto min-h-8 px-2 text-xs" onClick={() => setDrawer({ kind: 'edit-class', cls: cls.c })}>
+                <Pencil className="h-4 w-4" /> editar
+              </button>
+            )}
+          </div>
+          <ClassBlocks c={cls.c} canEdit={canEdit} hit={hit} setDrawer={setDrawer} flat />
+        </div>
       )}
     </div>
   )

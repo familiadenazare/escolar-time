@@ -6,16 +6,11 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
   FolderTree,
-  Clock,
-  ShieldAlert,
-  Settings2,
-  Wand2,
   CalendarDays,
   LogOut,
   UserCog,
   History,
   NotebookPen,
-  PencilRuler,
   MoreHorizontal,
   X,
   type LucideIcon,
@@ -38,14 +33,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     title: 'Horários',
-    items: [
-      { label: 'Grades horárias', href: '/dashboard/grids', icon: Clock },
-      { label: 'Restrições', href: '/dashboard/constraints', icon: ShieldAlert },
-      { label: 'Regras globais', href: '/dashboard/constraints/rules', icon: Settings2 },
-      { label: 'Gerar horário', href: '/dashboard/generate', icon: Wand2, editorOnly: true },
-      { label: 'Estúdio de horários', href: '/dashboard/estudio', icon: PencilRuler },
-      { label: 'Horários gerados', href: '/dashboard/schedules', icon: CalendarDays },
-    ],
+    items: [{ label: 'Horários', href: '/dashboard/schedules', icon: CalendarDays }],
   },
   {
     title: 'Diários',
@@ -80,11 +68,9 @@ function isActive(pathname: string, href: string): boolean {
   if (href === '/dashboard/cadastros') {
     return /^\/dashboard\/(cadastros|units|classes|subjects|teachers|assignments|years)(\/|$)/.test(pathname)
   }
-  if (href === '/dashboard/constraints') {
-    return (
-      pathname === '/dashboard/constraints' ||
-      (pathname.startsWith('/dashboard/constraints/') && !pathname.startsWith('/dashboard/constraints/rules'))
-    )
+  // Horários é uma página só, com subabas (lista, Estúdio, gerar, grades, restrições e regras).
+  if (href === '/dashboard/schedules') {
+    return /^\/dashboard\/(schedules|estudio|generate|grids|constraints)(\/|$)/.test(pathname)
   }
   return pathname.startsWith(href)
 }

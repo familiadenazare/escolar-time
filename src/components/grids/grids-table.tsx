@@ -25,7 +25,7 @@ import {
   duplicateTimeGrid,
   duplicateVigencia,
   toggleGridStatus,
-} from '@/app/(dashboard)/dashboard/grids/actions'
+} from '@/app/(dashboard)/dashboard/(horarios)/grids/actions'
 
 const SHIFT_LABELS: Record<string, string> = {
   MORNING: 'Matutino',

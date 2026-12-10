@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils'
 import {
   deleteConstraint,
   toggleConstraintStatus,
-} from '@/app/(dashboard)/dashboard/constraints/actions'
+} from '@/app/(dashboard)/dashboard/(horarios)/constraints/actions'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

@@ -28,7 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import { createConstraint } from '@/app/(dashboard)/dashboard/constraints/actions'
+import { createConstraint } from '@/app/(dashboard)/dashboard/(horarios)/constraints/actions'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

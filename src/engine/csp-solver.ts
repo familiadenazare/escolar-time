@@ -254,14 +254,70 @@ export interface SolveResult {
   solution: ScheduleSolution | null
   backtracks: number
   timedOut: boolean
+  /** Aulas fixadas que não puderam ser pregadas (posição fora da grade ou grupo já fixado noutro lugar). */
+  unpinned: FixedLesson[]
+}
+
+/** Aula que o usuário fixou no Estúdio: o solver a mantém onde está. */
+export interface FixedLesson {
+  assignmentId: string
+  day: number
+  slotId: string
+}
+
+/**
+ * Prega as aulas fixadas: cada uma consome uma variável da atribuição e reduz o domínio dela
+ * à posição fixada. A posição vale mesmo que as restrições obrigatórias a tivessem podado
+ * (quem fixou decidiu); só não vale se não existir na grade. Aula agrupada: a primeira fixada
+ * do grupo decide a posição de todas as turmas do grupo.
+ */
+export function pinFixed(
+  variables: LessonVariable[],
+  raw: LessonVariable[],
+  fixed: FixedLesson[]
+): { variables: LessonVariable[]; pinnedIds: Set<string>; unpinned: FixedLesson[] } {
+  const rawById = new Map(raw.map((v) => [v.id, v]))
+  const next = variables.map((v) => ({ ...v, domain: v.domain.slice() }))
+  const pinned = new Set<string>()
+  const unpinned: FixedLesson[] = []
+
+  for (const f of fixed) {
+    let done = false
+    for (const v of next) {
+      const member = v.members.find((m) => m.assignmentId === f.assignmentId)
+      if (!member) continue
+      const pos = (rawById.get(v.id)?.domain ?? []).find(
+        (p) => p.day === f.day && p.slotIdByClass[member.classGroupId] === f.slotId
+      )
+      if (!pos) continue
+      if (pinned.has(v.id)) {
+        // Grupo já fixado: só vale se for a mesma posição (outra turma do mesmo grupo).
+        const cur = v.domain[0]
+        if (cur && cur.day === pos.day && cur.slotOrder === pos.slotOrder) {
+          done = true
+          break
+        }
+        continue
+      }
+      v.domain = [pos]
+      pinned.add(v.id)
+      done = true
+      break
+    }
+    if (!done) unpinned.push(f)
+  }
+  return { variables: next, pinnedIds: pinned, unpinned }
 }
 
 export function solve(
   input: EngineInput,
-  timeoutMs: number = DEFAULT_TIMEOUT_MS
+  timeoutMs: number = DEFAULT_TIMEOUT_MS,
+  fixed: FixedLesson[] = []
 ): SolveResult {
   const variablesRaw = buildVariables(input)
-  const variables = applyHardConstraints(variablesRaw, input)
+  const pin = pinFixed(applyHardConstraints(variablesRaw, input), variablesRaw, fixed)
+  const variables = pin.variables
+  const unpinned = pin.unpinned
 
   // MRV ordering — smallest domain first
   variables.sort((a, b) => a.domain.length - b.domain.length)
@@ -478,23 +534,23 @@ export function solve(
   let timedOut = false
   try {
     if (backtrack(0)) {
-      return { solution: { entries: [...solution] }, backtracks, timedOut }
+      return { solution: { entries: [...solution] }, backtracks, timedOut, unpinned }
     }
   } catch (err) {
     if (err instanceof TimeoutSignal) {
       timedOut = true
       if (bestPartial.length > 0) {
-        return { solution: { entries: bestPartial }, backtracks, timedOut }
+        return { solution: { entries: bestPartial }, backtracks, timedOut, unpinned }
       }
-      return { solution: null, backtracks, timedOut }
+      return { solution: null, backtracks, timedOut, unpinned }
     }
     throw err
   }
 
   if (bestPartial.length > 0) {
-    return { solution: { entries: bestPartial }, backtracks, timedOut }
+    return { solution: { entries: bestPartial }, backtracks, timedOut, unpinned }
   }
-  return { solution: null, backtracks, timedOut }
+  return { solution: null, backtracks, timedOut, unpinned }
 }
 
 export const __cspInternals = { extractTeacherLimits, isPositionBlocked }
