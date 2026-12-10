@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
 import { Drawer } from '@/components/ui/drawer'
+import { Modal } from '@/components/ui/modal'
 import { ClassForm } from '@/components/classes/class-form'
 import {
   addSubjectToClass,
@@ -17,7 +18,7 @@ import {
   setHomeroomTeacher,
   updateClassSubject,
 } from '@/app/(dashboard)/dashboard/assignments/actions'
-import { applySegmentMatrix, copyGridFromClass, copySubjectsFromClass, setGroupKey } from '@/app/(dashboard)/dashboard/cadastros/turmas/actions'
+import { applySegmentMatrix, copyClassFrom, copyGridFromClass, copySubjectsFromClass, setGroupKey } from '@/app/(dashboard)/dashboard/cadastros/turmas/actions'
 import type { MontagemData, MontagemSubject } from '@/lib/montagem-data'
 import { cn } from '@/lib/utils'
 
@@ -67,6 +68,7 @@ export function MontagemTurma({
   const firstOpen = steps.find((s) => s.state === 'todo' || s.state === 'partial')?.n ?? 5
   const [step, setStep] = useState(initialStep ?? firstOpen)
   const [editOpen, setEditOpen] = useState(false)
+  const [copyOpen, setCopyOpen] = useState(false)
   const [pending, start] = useTransition()
 
   function act(fn: () => Promise<Result>, ok?: string) {
@@ -95,6 +97,11 @@ export function MontagemTurma({
             {!cls.active && ' · inativa'}
           </span>
           <span className={cn('chip ml-auto', done === 5 ? 'bg-verde/10 text-verde' : 'bg-dourado/20 text-dourado-escuro')}>{done} de 5 passos</span>
+          {canEdit && data.others.length > 0 && (
+            <button type="button" className="btn-outline min-h-8 px-3 py-1 text-xs" onClick={() => setCopyOpen(true)}>
+              <Copy className="h-3.5 w-3.5" /> Copiar tudo de outra turma
+            </button>
+          )}
         </div>
       </div>
 
@@ -250,6 +257,8 @@ export function MontagemTurma({
           </div>
         </Section>
       )}
+
+      {canEdit && copyOpen && <CopyAllModal data={data} onClose={() => setCopyOpen(false)} />}
 
       {canEdit && (
         <Drawer open={editOpen} title="Editar turma" subtitle={cls.name} onClose={() => setEditOpen(false)}>
@@ -620,6 +629,80 @@ function CopyGridButton({ siblings, pending, onCopy }: { siblings: MontagemData[
         <Copy className="h-4 w-4" /> Copiar grade desta turma
       </button>
     </div>
+  )
+}
+
+// ─── Copiar tudo de outra turma ───────────────────────────────────────────────
+
+function CopyAllModal({ data, onClose }: { data: MontagemData; onClose: () => void }) {
+  const router = useRouter()
+  const { cls, others, catalog } = data
+  const [sourceId, setSourceId] = useState(others[0]?.id ?? '')
+  const [pending, start] = useTransition()
+  const source = others.find((o) => o.id === sourceId)
+  const names = new Map(catalog.map((c) => [c.id, c.name]))
+  const extra = data.subjects.filter((s) => source && !source.subjects.some((x) => x.subjectId === s.subjectId))
+
+  function run() {
+    if (!source) return
+    start(async () => {
+      const r = await copyClassFrom(cls.id, source.id)
+      if (!r.success || !r.result) {
+        toast.error(r.error ?? 'Não foi possível copiar.')
+        return
+      }
+      const x = r.result
+      const parts = [
+        x.added && `${x.added} disciplina(s) adicionada(s)`,
+        x.updated && `${x.updated} com carga ajustada`,
+        x.removed && `${x.removed} removida(s)`,
+        x.teachers && `${x.teachers} professor(es) definido(s)`,
+        x.homeroom && 'regente igual',
+        x.gridCopied && 'grade copiada',
+      ].filter(Boolean)
+      toast.success(`${cls.name} agora está igual a ${source.name}${parts.length ? `: ${parts.join(', ')}` : ''}.`)
+      if (x.keptInUse.length) toast.warning(`Ficaram porque já estão em horários gravados: ${x.keptInUse.join(', ')}.`)
+      onClose()
+      router.refresh()
+    })
+  }
+
+  return (
+    <Modal open title={`Copiar tudo para ${cls.name}`} onClose={onClose}>
+      <div className="space-y-4">
+        <div>
+          <label className="label" htmlFor="copy-src">Copiar de</label>
+          <select id="copy-src" className="input" value={sourceId} onChange={(e) => setSourceId(e.target.value)}>
+            {others.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name} · {o.unitName}
+                {o.segmentName ? ` · ${o.segmentName}` : ''} · {o.subjects.length} disciplina(s)
+              </option>
+            ))}
+          </select>
+        </div>
+        {source && (
+          <ul className="space-y-1 rounded-lg bg-areia p-3 text-sm text-marinho">
+            <li>• As disciplinas e a carga de {cls.name} ficam iguais às de {source.name} ({source.subjects.length}).</li>
+            <li>• Cada disciplina recebe o mesmo professor de {source.name}.</li>
+            <li>• A regente passa a ser a mesma.</li>
+            <li>• A grade é copiada só se {cls.name} não tiver grade ativa na mesma vigência.</li>
+            {extra.length > 0 && (
+              <li className="text-dourado-escuro">
+                • Saem de {cls.name}: {extra.map((s) => names.get(s.subjectId) ?? s.name).join(', ')}.
+              </li>
+            )}
+          </ul>
+        )}
+        <p className="text-xs text-cinza">Depois dá para ajustar qualquer coisa nos passos. Aulas já colocadas em horários gravados não são apagadas.</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn-primary" disabled={!source || pending} onClick={run}>
+            <Copy className="h-4 w-4" /> {pending ? 'Copiando…' : 'Copiar tudo'}
+          </button>
+        </div>
+      </div>
+    </Modal>
   )
 }
 
