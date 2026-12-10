@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { db, tx } from '@/lib/db'
 import { editorAction, type ActionResult } from '@/lib/actions'
+import { copyClassSetup, type CopyClassResult } from '@/lib/copy-class'
 
 const PATHS = ['/dashboard/cadastros', '/dashboard/grids']
 
@@ -116,4 +117,18 @@ export async function copySubjectsFromClass(targetClassId: string, sourceClassId
     revalidate(targetClassId)
   })
   return r.success ? { ...r, added } : r
+}
+
+/** Deixa a turma igual a outra: disciplinas, carga, professores, regente (e a grade, se faltar). */
+export async function copyClassFrom(targetClassId: string, sourceClassId: string): Promise<ActionResult & { result?: CopyClassResult }> {
+  let result: CopyClassResult | undefined
+  const r = await editorAction(async (p) => {
+    try {
+      result = await tx(p.id, (q) => copyClassSetup(q, p.tenant_id, targetClassId, sourceClassId))
+    } catch (e) {
+      return { success: false, error: e instanceof Error ? e.message : String(e) }
+    }
+    revalidate(targetClassId)
+  })
+  return r.success ? { ...r, result } : r
 }
