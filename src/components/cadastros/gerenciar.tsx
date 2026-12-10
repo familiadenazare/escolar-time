@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronRight, LayoutGrid, List, Pencil, Plus, Power, Search, UserCircle } from 'lucide-react'
+import { ChevronRight, LayoutGrid, List, ListChecks, Pencil, Plus, Power, Search, Table2, UserCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -410,7 +410,8 @@ export function Gerenciar({
                   <div className="mt-auto flex items-center gap-1 pt-1">
                     {it.href && (
                       <Link href={it.href} className="btn-ghost min-h-8 gap-1.5 px-2 text-xs">
-                        <UserCircle className="h-4 w-4" /> Ficha
+                        {tipo === 'turmas' ? <ListChecks className="h-4 w-4" /> : tipo === 'segmentos' ? <Table2 className="h-4 w-4" /> : <UserCircle className="h-4 w-4" />}
+                        {tipo === 'turmas' ? 'Montar' : tipo === 'segmentos' ? 'Matriz' : 'Ficha'}
                       </Link>
                     )}
                     {canEdit && (
@@ -525,7 +526,11 @@ export function Gerenciar({
               {tipo === 'turmas' && (
                 <ClassForm
                   embedded
-                  onDone={onSaved}
+                  onDone={(id) => {
+                    // Turma nova: segue direto para a montagem (grade, disciplinas, professores).
+                    if (drawer?.mode === 'novo' && id) router.push(`/dashboard/cadastros/turmas/${id}?passo=2`)
+                    else onSaved()
+                  }}
                   onCancel={closeDrawer}
                   units={units}
                   segments={segments}

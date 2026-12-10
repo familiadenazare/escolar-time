@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import { getEditorProfile, requireProfile } from '@/lib/auth/session'
+import { getSelectedYear } from '@/lib/academic-year'
 import {
   AlarmCheck,
   AlarmClock,
@@ -71,10 +72,28 @@ export default async function TeacherProfilePage({
     slot_order: number | null
     min_gap_slots: number | null
   }
-  const [teacher, constraints] = await Promise.all([
-    db.one<{ id: string; name: string; active: boolean }>(
-      'SELECT id, name, active FROM teachers WHERE id = $1 AND tenant_id = $2',
+  type Load = { class_subject_id: string; class_group_id: string; class_name: string; unit_name: string; subject_name: string; subject_color: string | null; weekly: number; year: number; homeroom: boolean }
+  const { year } = await getSelectedYear(tenant_id)
+  const [teacher, load, constraints] = await Promise.all([
+    db.one<{ id: string; name: string; active: boolean; max_weekly_lessons: number | null }>(
+      'SELECT id, name, active, max_weekly_lessons FROM teachers WHERE id = $1 AND tenant_id = $2',
       [id, tenant_id],
+    ),
+    db.query<Load>(
+      `SELECT cs.id AS class_subject_id, cg.id AS class_group_id, cg.name AS class_name, su.name AS unit_name,
+              s.name AS subject_name, s.color AS subject_color, cs.weekly_lessons AS weekly, cg.year, false AS homeroom
+         FROM teaching_assignments ta
+         JOIN class_subjects cs ON cs.id = ta.class_subject_id
+         JOIN class_groups cg ON cg.id = cs.class_group_id
+         JOIN school_units su ON su.id = cg.school_unit_id
+         JOIN subjects s ON s.id = cs.subject_id
+        WHERE ta.teacher_id = $1 AND cg.tenant_id = $2 AND cg.year = $3 AND cg.active
+        UNION ALL
+       SELECT cg.id, cg.id, cg.name, su.name, 'Regente', NULL, 0, cg.year, true
+         FROM class_groups cg JOIN school_units su ON su.id = cg.school_unit_id
+        WHERE cg.homeroom_teacher_id = $1 AND cg.tenant_id = $2 AND cg.year = $3 AND cg.active
+        ORDER BY 3, 5`,
+      [id, tenant_id, year],
     ),
     db.query<Constraint>(
       `SELECT id, type, priority, days_of_week, description, active, value, time_from, time_to, slot_order, min_gap_slots
@@ -229,18 +248,64 @@ export default async function TeacherProfilePage({
         </CardContent>
       </Card>
 
-      {/* Atribuições */}
+      {/* Carga no ano */}
       <Card className="border border-border shadow-sm">
-        <CardContent className="pt-6">
+        <CardContent className="pt-6 space-y-4">
           <div className="flex items-center gap-3">
             <div className="bg-teal/10 rounded-lg p-2.5">
               <BookOpen className="w-5 h-5 text-teal" />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-navy">Disciplinas e Turmas</h2>
-              <p className="text-slate text-sm mt-0.5">Nenhuma atribuição ainda.</p>
+              <h2 className="text-base font-semibold text-navy">Carga em {year}</h2>
+              <p className="text-slate text-sm mt-0.5">
+                {load.length === 0
+                  ? 'Nenhuma disciplina atribuída neste ano.'
+                  : `${load.reduce((n, l) => n + l.weekly, 0)} aulas por semana${teacher.max_weekly_lessons ? ` de ${teacher.max_weekly_lessons} possíveis` : ''} em ${new Set(load.map((l) => l.class_group_id)).size} turma(s).`}
+              </p>
             </div>
+            {teacher.max_weekly_lessons != null && (
+              <Badge
+                className={cn(
+                  'ml-auto',
+                  load.reduce((n, l) => n + l.weekly, 0) > teacher.max_weekly_lessons
+                    ? 'bg-red-100 text-red-700 border-red-200'
+                    : 'bg-emerald-100 text-emerald-700 border-emerald-200'
+                )}
+              >
+                {load.reduce((n, l) => n + l.weekly, 0)}/{teacher.max_weekly_lessons}
+              </Badge>
+            )}
           </div>
+          {load.length > 0 && (
+            <table className="tabela tabela-compacta">
+              <thead>
+                <tr>
+                  <th>Turma</th>
+                  <th>Disciplina</th>
+                  <th className="text-right">Aulas / sem</th>
+                </tr>
+              </thead>
+              <tbody>
+                {load.map((l) => (
+                  <tr key={`${l.class_subject_id}-${l.homeroom}`}>
+                    <td>
+                      <Link href={`/dashboard/cadastros/turmas/${l.class_group_id}?passo=4`} className="font-medium text-navy hover:underline">
+                        {l.class_name}
+                      </Link>
+                      <span className="block text-xs text-slate">{l.unit_name}</span>
+                    </td>
+                    <td>
+                      <span className="inline-flex items-center gap-2">
+                        {l.subject_color && <i className="h-2.5 w-2.5 rounded-sm" style={{ background: l.subject_color }} aria-hidden />}
+                        {l.homeroom ? <span className="text-teal">Regente</span> : l.subject_name}
+                      </span>
+                    </td>
+                    <td className="text-right tabular-nums">{l.homeroom ? '—' : l.weekly}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </CardContent>
       </Card>
     </div>
