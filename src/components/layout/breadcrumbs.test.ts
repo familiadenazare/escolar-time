@@ -7,11 +7,11 @@ describe('crumbsFor', () => {
   it('início não tem trilha', () => {
     expect(crumbsFor('/dashboard')).toHaveLength(1)
   })
-  it('página de turma volta para o Mapa de cadastros', () => {
+  it('página de turma volta para a lista de turmas', () => {
     const c = crumbsFor(`/dashboard/cadastros/turmas/${ID}`)
-    expect(c.map((x) => x.label)).toEqual(['Início', 'Cadastros', 'Turma'])
-    expect(c[1]!.href).toBe('/dashboard/cadastros')
-    expect(c[2]!.href).toBe(`/dashboard/cadastros/turmas/${ID}`)
+    expect(c.map((x) => x.label)).toEqual(['Início', 'Cadastros', 'Turmas', 'Turma'])
+    expect(c[2]!.href).toBe('/dashboard/cadastros?tipo=turmas')
+    expect(c[3]!.href).toBe(`/dashboard/cadastros/turmas/${ID}`)
   })
   it('editar grade volta para a grade e dali para a lista', () => {
     const c = crumbsFor(`/dashboard/grids/${ID}/edit`)

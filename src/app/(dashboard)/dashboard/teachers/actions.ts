@@ -68,3 +68,25 @@ export async function toggleTeacherStatus(id: string): Promise<ActionResult> {
     revalidatePath('/dashboard/cadastros')
   })
 }
+
+/** Vincula o professor à disciplina (ele passa a aparecer ao escolher professor dela). */
+export async function linkTeacherSubject(teacherId: string, subjectId: string): Promise<ActionResult> {
+  return editorAction(async (p) => {
+    await run(
+      p.id,
+      `INSERT INTO teacher_subjects (tenant_id, teacher_id, subject_id)
+       SELECT $1, t.id, s.id FROM teachers t, subjects s
+        WHERE t.id = $2 AND s.id = $3 AND t.tenant_id = $1 AND s.tenant_id = $1
+       ON CONFLICT DO NOTHING`,
+      [p.tenant_id, teacherId, subjectId],
+    )
+    revalidate()
+  })
+}
+
+export async function unlinkTeacherSubject(teacherId: string, subjectId: string): Promise<ActionResult> {
+  return editorAction(async (p) => {
+    await run(p.id, 'DELETE FROM teacher_subjects WHERE tenant_id = $1 AND teacher_id = $2 AND subject_id = $3', [p.tenant_id, teacherId, subjectId])
+    revalidate()
+  })
+}

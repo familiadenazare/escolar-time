@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { ChevronRight, LayoutGrid, List, ListChecks, Pencil, Plus, Power, Search, Table2, UserCircle } from 'lucide-react'
+import { ChevronRight, Clock, LayoutGrid, List, ListChecks, Pencil, Plus, Power, Search, Table2, UserCircle, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -17,7 +17,8 @@ import { toggleUnitStatus } from '@/app/(dashboard)/dashboard/units/actions'
 import { toggleSegmentStatus } from '@/app/(dashboard)/dashboard/segments/actions'
 import { toggleClassStatus } from '@/app/(dashboard)/dashboard/classes/actions'
 import { toggleSubjectStatus } from '@/app/(dashboard)/dashboard/subjects/actions'
-import { toggleTeacherStatus } from '@/app/(dashboard)/dashboard/teachers/actions'
+import { linkTeacherSubject, toggleTeacherStatus, unlinkTeacherSubject } from '@/app/(dashboard)/dashboard/teachers/actions'
+import { toggleGridStatus } from '@/app/(dashboard)/dashboard/(horarios)/grids/actions'
 import type { Counts, EntityType, Item } from '@/lib/cadastros-data'
 import { cn } from '@/lib/utils'
 
@@ -27,14 +28,16 @@ type Filters = { unidade: string; segmento: string; turno: string; inativos: boo
 
 type DrawerState = { mode: 'novo' } | { mode: 'editar'; id: string } | null
 
-/** Hierarquia dos cadastros, na ordem em que um depende do outro. */
+/** Sequência dos cadastros, na ordem do trabalho: cada um depende dos anteriores. */
 const ENTITIES: { key: EntityType; label: string; singular: string; color: string; article: 'a' | 'o' }[] = [
   { key: 'anos', label: 'Anos letivos', singular: 'Ano letivo', color: '#D6A542', article: 'o' },
   { key: 'unidades', label: 'Unidades', singular: 'Unidade', color: '#048BA8', article: 'a' },
   { key: 'segmentos', label: 'Segmentos', singular: 'Segmento', color: '#27805A', article: 'o' },
-  { key: 'turmas', label: 'Turmas', singular: 'Turma', color: '#212F5C', article: 'a' },
   { key: 'disciplinas', label: 'Disciplinas', singular: 'Disciplina', color: '#8A2BE2', article: 'a' },
   { key: 'professores', label: 'Professores', singular: 'Professor', color: '#E9573F', article: 'o' },
+  { key: 'turmas', label: 'Turmas', singular: 'Turma', color: '#212F5C', article: 'a' },
+  { key: 'grades', label: 'Grades', singular: 'Grade', color: '#0F766E', article: 'a' },
+  { key: 'atribuicoes', label: 'Atribuições', singular: 'Atribuição', color: '#B45309', article: 'a' },
 ]
 
 const SHIFTS = [
@@ -43,7 +46,8 @@ const SHIFTS = [
   ['EVENING', 'Noturno'],
 ] as const
 
-const TOGGLE: Record<Exclude<EntityType, 'anos'>, (id: string) => Promise<{ success: boolean; error?: string }>> = {
+const TOGGLE: Partial<Record<EntityType, (id: string) => Promise<{ success: boolean; error?: string }>>> = {
+  grades: toggleGridStatus,
   unidades: toggleUnitStatus,
   segmentos: toggleSegmentStatus,
   turmas: toggleClassStatus,
@@ -142,8 +146,8 @@ export function Gerenciar({
 
   const entity = ENTITIES.find((e) => e.key === tipo)!
   const hasFilter = {
-    unidade: tipo === 'turmas' || tipo === 'disciplinas' || tipo === 'professores' || tipo === 'segmentos',
-    segmento: tipo === 'turmas' || tipo === 'disciplinas' || tipo === 'professores' || tipo === 'unidades',
+    unidade: tipo !== 'unidades' && tipo !== 'anos',
+    segmento: tipo !== 'segmentos' && tipo !== 'anos',
     turno: tipo === 'turmas',
   }
 
@@ -175,7 +179,8 @@ export function Gerenciar({
 
   // Turmas agrupadas por segmento (na ordem dos segmentos); os demais tipos, numa lista só.
   const groups = useMemo(() => {
-    if (tipo !== 'turmas') return [{ key: 'all', label: null as string | null, color: null as string | null, items: filtered }]
+    if (tipo !== 'turmas' && tipo !== 'grades' && tipo !== 'atribuicoes')
+      return [{ key: 'all', label: null as string | null, color: null as string | null, items: filtered }]
     const out = segments
       .map((sg) => ({ key: sg.id, label: sg.name as string | null, color: sg.color as string | null, items: filtered.filter((it) => it.segment_ids[0] === sg.id) }))
       .filter((g) => g.items.length > 0)
@@ -184,11 +189,20 @@ export function Gerenciar({
     return out
   }, [tipo, filtered, segments])
 
+  /** Clicar no card: abre a página do item (turma, matriz, grade, atribuições) ou o painel de edição. */
+  function openItem(it: Item) {
+    const page = tipo === 'turmas' || tipo === 'segmentos' || tipo === 'grades' || tipo === 'atribuicoes'
+    if (page && it.href) router.push(it.href)
+    else if (canEdit || tipo === 'disciplinas') setParams({ editar: it.id, novo: null })
+    else if (it.href) router.push(it.href)
+  }
+
   function toggle(it: Item) {
-    if (tipo === 'anos') return
+    const fn = TOGGLE[tipo]
+    if (!fn) return
     setBusyId(it.id)
     startTransition(async () => {
-      const r = await TOGGLE[tipo](it.id)
+      const r = await fn(it.id)
       setBusyId(null)
       if (!r.success) toast.error(r.error ?? 'Não foi possível alterar.')
       else {
@@ -199,6 +213,8 @@ export function Gerenciar({
   }
 
   const editing = drawer?.mode === 'editar' ? items.find((i) => i.id === drawer.id) : undefined
+  // Disciplinas: cards menores, mais por linha.
+  const compact = tipo === 'disciplinas'
   const columns = items[0] ? Object.keys(items[0].cols) : []
   const inactiveCount = items.filter((i) => !i.active).length
 
@@ -220,11 +236,18 @@ export function Gerenciar({
                 )}
                 style={{ borderTopWidth: 4, borderTopColor: e.color }}
               >
-                <b className="block text-[13px] text-marinho">{e.label}</b>
+                <b className="block text-[13px] text-marinho">
+                  <span className="mr-1 text-cinza">{i + 1}.</span>
+                  {e.label}
+                </b>
                 <span className="text-cinza">
                   {e.key === 'anos'
                     ? `${yearsCount} · ${year} aberto`
-                    : e.key === 'turmas'
+                    : e.key === 'atribuicoes'
+                      ? c!.inactive
+                        ? `${c!.inactive} sem professor`
+                        : `${c!.total} completas`
+                    : e.key === 'turmas' || e.key === 'grades'
                       ? `${c!.total - c!.inactive} em ${year}`
                       : `${c!.total - c!.inactive} ativ${e.article === 'a' ? 'as' : 'os'}${c!.inactive ? ` · ${c!.inactive} inativ${e.article === 'a' ? 'as' : 'os'}` : ''}`}
                 </span>
@@ -307,9 +330,7 @@ export function Gerenciar({
               <option value="az">A → Z</option>
               <option value="za">Z → A</option>
               <option value="recentes">Mais recentes</option>
-              {(tipo === 'turmas' || tipo === 'disciplinas' || tipo === 'professores') && (
-                <option value="pendencias">Pendências primeiro</option>
-              )}
+              {tipo !== 'unidades' && tipo !== 'segmentos' && <option value="pendencias">Pendências primeiro</option>}
             </select>
             {inactiveCount > 0 && (
               <label className="flex items-center gap-1.5 text-xs text-cinza">
@@ -341,7 +362,12 @@ export function Gerenciar({
                   <List className="h-4 w-4" />
                 </button>
               </div>
-              {canEdit && (
+              {canEdit && tipo === 'grades' && (
+                <Link className="btn-gold min-h-9 px-3" href="/dashboard/grids/new">
+                  <Plus className="h-4 w-4" /> Nova grade
+                </Link>
+              )}
+              {canEdit && tipo !== 'grades' && tipo !== 'atribuicoes' && (
                 <button className="btn-gold min-h-9 px-3" onClick={() => setParams({ novo: '1', editar: null })}>
                   <Plus className="h-4 w-4" /> {entity.article === 'a' ? 'Nova' : 'Novo'} {entity.singular.toLowerCase()}
                 </button>
@@ -389,11 +415,21 @@ export function Gerenciar({
               {groups.map((grp) => (
                 <section key={grp.key} className="space-y-2.5">
                   {grp.label && <GroupHeader label={grp.label} color={grp.color} count={grp.items.length} />}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className={cn('grid gap-3', compact ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5' : 'sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4')}>
               {grp.items.map((it) => (
                 <article
                   key={it.id}
-                  className={cn('card flex flex-col gap-2 border-t-4 p-3.5', !it.active && 'opacity-55')}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openItem(it)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') openItem(it)
+                  }}
+                  className={cn(
+                    'card flex cursor-pointer flex-col gap-2 border-t-4 transition hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-marinho',
+                    compact ? 'p-3' : 'p-3.5',
+                    !it.active && 'opacity-55',
+                  )}
                   style={{ borderTopColor: it.color ?? '#5D6678' }}
                 >
                   <div className="flex items-start gap-2.5">
@@ -403,13 +439,20 @@ export function Gerenciar({
                       </span>
                     )}
                     <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-[15px] font-semibold text-marinho">
+                      <h3 className={cn('truncate font-semibold text-marinho', compact ? 'text-sm' : 'text-[15px]')}>
                         {it.name}
                         {it.code && <span className="ml-1.5 text-xs font-medium text-cinza">{it.code}</span>}
                       </h3>
                       <p className="text-xs text-cinza">{it.sub}</p>
                     </div>
                   </div>
+                  {(it.chips?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {it.chips!.map((c, ci) => (
+                        <Chip key={ci} {...c} />
+                      ))}
+                    </div>
+                  )}
                   {it.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1">
                       {it.tags.map((t) => (
@@ -425,31 +468,28 @@ export function Gerenciar({
                     </span>
                   )}
                   {!it.active && <span className="chip w-fit px-2 py-0 text-[11px]">inativ{entity.article === 'a' ? 'a' : 'o'}</span>}
-                  <div className="mt-auto flex items-center gap-1 pt-1">
+                  <div className="mt-auto flex items-center gap-1 pt-1" onClick={(e) => e.stopPropagation()}>
                     {it.href && (
                       <Link href={it.href} className="btn-ghost min-h-8 gap-1.5 px-2 text-xs">
-                        {tipo === 'turmas' ? <ListChecks className="h-4 w-4" /> : tipo === 'segmentos' ? <Table2 className="h-4 w-4" /> : <UserCircle className="h-4 w-4" />}
-                        {tipo === 'turmas' ? 'Montar' : tipo === 'segmentos' ? 'Matriz' : 'Ficha'}
+                        {ITEM_LINK[tipo]?.icon ?? <UserCircle className="h-4 w-4" />}
+                        {tipo === 'grades' && it.noToggle ? 'Criar grade' : (ITEM_LINK[tipo]?.label ?? 'Ficha')}
                       </Link>
                     )}
-                    {canEdit && (
-                      <>
-                        <button
-                          className="btn-ghost min-h-8 gap-1.5 px-2 text-xs"
-                          onClick={() => setParams({ editar: it.id, novo: null })}
-                        >
-                          <Pencil className="h-4 w-4" /> Editar
-                        </button>
-                        <button
-                          className={cn('btn-ghost ml-auto min-h-8 px-2 text-xs', it.active ? 'text-cinza hover:text-vermelho' : 'text-verde')}
-                          disabled={pending && busyId === it.id}
-                          onClick={() => toggle(it)}
-                          title={it.active ? 'Desativar' : 'Ativar'}
-                        >
-                          <Power className="h-4 w-4" />
-                          <span className="sr-only">{it.active ? 'Desativar' : 'Ativar'}</span>
-                        </button>
-                      </>
+                    {canEdit && !it.noToggle && tipo !== 'grades' && (
+                      <button className="btn-ghost min-h-8 gap-1.5 px-2 text-xs" onClick={() => setParams({ editar: it.id, novo: null })}>
+                        <Pencil className="h-4 w-4" /> Editar
+                      </button>
+                    )}
+                    {canEdit && !it.noToggle && TOGGLE[tipo] && (
+                      <button
+                        className={cn('btn-ghost ml-auto min-h-8 px-2 text-xs', it.active ? 'text-cinza hover:text-vermelho' : 'text-verde')}
+                        disabled={pending && busyId === it.id}
+                        onClick={() => toggle(it)}
+                        title={it.active ? 'Desativar' : 'Ativar'}
+                      >
+                        <Power className="h-4 w-4" />
+                        <span className="sr-only">{it.active ? 'Desativar' : 'Ativar'}</span>
+                      </button>
                     )}
                   </div>
                 </article>
@@ -481,18 +521,19 @@ export function Gerenciar({
                       </tr>
                     ) : null,
                     ...grp.items.map((it) => (
-                    <tr key={it.id} className={cn(!it.active && 'opacity-55')}>
+                    <tr key={it.id} className={cn('cursor-pointer', !it.active && 'opacity-55')} onClick={() => openItem(it)}>
                       <td>
                         <span className="flex items-center gap-2">
                           <i className="inline-block h-3 w-3 shrink-0 rounded-sm" style={{ background: it.color ?? '#5D6678' }} aria-hidden />
-                          {it.href ? (
-                            <Link href={it.href} className="font-semibold text-marinho hover:underline">
-                              {it.name}
-                            </Link>
-                          ) : (
-                            <span className="font-semibold text-marinho">{it.name}</span>
-                          )}
+                          <span className="font-semibold text-marinho">{it.name}</span>
                         </span>
+                        {(it.chips?.length ?? 0) > 0 && (
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {it.chips!.map((c, ci) => (
+                              <Chip key={ci} {...c} />
+                            ))}
+                          </span>
+                        )}
                         {it.warn && <span className="mt-0.5 block text-[11px] font-semibold text-dourado-escuro">{it.warn}</span>}
                       </td>
                       {columns.map((c) => (
@@ -506,19 +547,23 @@ export function Gerenciar({
                         </span>
                       </td>
                       {canEdit && (
-                        <td className="text-right whitespace-nowrap">
-                          <button className="btn-ghost min-h-8 px-2 text-xs" onClick={() => setParams({ editar: it.id, novo: null })}>
-                            <Pencil className="h-4 w-4" />
-                            <span className="sr-only">Editar</span>
-                          </button>
-                          <button
-                            className={cn('btn-ghost min-h-8 px-2 text-xs', it.active ? 'text-cinza hover:text-vermelho' : 'text-verde')}
-                            disabled={pending && busyId === it.id}
-                            onClick={() => toggle(it)}
-                          >
-                            <Power className="h-4 w-4" />
-                            <span className="sr-only">{it.active ? 'Desativar' : 'Ativar'}</span>
-                          </button>
+                        <td className="text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          {!it.noToggle && tipo !== 'grades' && (
+                            <button className="btn-ghost min-h-8 px-2 text-xs" onClick={() => setParams({ editar: it.id, novo: null })}>
+                              <Pencil className="h-4 w-4" />
+                              <span className="sr-only">Editar</span>
+                            </button>
+                          )}
+                          {!it.noToggle && TOGGLE[tipo] && (
+                            <button
+                              className={cn('btn-ghost min-h-8 px-2 text-xs', it.active ? 'text-cinza hover:text-vermelho' : 'text-verde')}
+                              disabled={pending && busyId === it.id}
+                              onClick={() => toggle(it)}
+                            >
+                              <Power className="h-4 w-4" />
+                              <span className="sr-only">{it.active ? 'Desativar' : 'Ativar'}</span>
+                            </button>
+                          )}
                         </td>
                       )}
                     </tr>
@@ -529,13 +574,22 @@ export function Gerenciar({
             </div>
           )}
 
-          {canEdit && drawer && (drawer.mode === 'novo' || editing) && (
+          {(canEdit || tipo === 'disciplinas') && drawer && (drawer.mode === 'novo' || editing) && (
             <Drawer
               open
-              title={drawer.mode === 'novo' ? `${entity.article === 'a' ? 'Nova' : 'Novo'} ${entity.singular.toLowerCase()}` : `Editar ${entity.singular.toLowerCase()}`}
-              subtitle={editing?.name}
+              title={
+                drawer.mode === 'novo'
+                  ? `${entity.article === 'a' ? 'Nova' : 'Novo'} ${entity.singular.toLowerCase()}`
+                  : tipo === 'disciplinas'
+                    ? (editing?.name ?? 'Disciplina')
+                    : `Editar ${entity.singular.toLowerCase()}`
+              }
+              subtitle={tipo === 'disciplinas' && editing ? `${editing.code ?? ''} · professores, turmas e dados` : editing?.name}
               onClose={closeDrawer}
             >
+              {tipo === 'disciplinas' && editing && (
+                <SubjectPanel item={editing} teachers={teachers} canEdit={canEdit} year={year} onChanged={() => router.refresh()} />
+              )}
               {tipo === 'unidades' && (
                 <UnitForm
                   embedded
@@ -570,7 +624,7 @@ export function Gerenciar({
                   initialData={editing?.raw as Parameters<typeof ClassForm>[0]['initialData']}
                 />
               )}
-              {tipo === 'disciplinas' && (
+              {tipo === 'disciplinas' && canEdit && (
                 <SubjectForm
                   embedded
                   onDone={onSaved}
@@ -602,6 +656,143 @@ function GroupHeader({ label, color, count, small }: { label: string; color: str
       <span className={cn('inline-block rounded-full', small ? 'h-3 w-1' : 'h-5 w-1.5')} style={{ background: color ?? '#5D6678' }} />
       <h3 className={cn('font-semibold text-marinho', small ? 'text-xs' : 'text-sm')}>{label}</h3>
       <span className="text-xs text-cinza">{count} turma{count === 1 ? '' : 's'}</span>
+    </div>
+  )
+}
+
+/** Etiqueta colorida (disciplina com a cor dela, professor, "disciplina · professor"). */
+function Chip({ label, color, warn }: { label: string; color: string | null; warn?: boolean }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex max-w-full items-center gap-1 truncate rounded-full border px-2 py-0.5 text-[11px] font-medium',
+        warn ? 'border-dourado/50 bg-dourado/15 text-dourado-escuro' : 'border-transparent text-marinho',
+      )}
+      style={warn ? undefined : { background: tintOf(color, 0.16), borderColor: tintOf(color, 0.45) }}
+    >
+      {!warn && <i className="h-2 w-2 shrink-0 rounded-full" style={{ background: color ?? '#5D6678' }} aria-hidden />}
+      <span className="truncate">{label}</span>
+    </span>
+  )
+}
+
+function tintOf(hex: string | null, a: number) {
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return `rgba(93, 102, 120, ${a})`
+  return `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`
+}
+
+/** Link do rodapé do card, por tipo. */
+const ITEM_LINK: Partial<Record<EntityType, { label: string; icon: ReactNode }>> = {
+  turmas: { label: 'Abrir turma', icon: <ListChecks className="h-4 w-4" /> },
+  segmentos: { label: 'Matriz', icon: <Table2 className="h-4 w-4" /> },
+  grades: { label: 'Horários', icon: <Clock className="h-4 w-4" /> },
+  atribuicoes: { label: 'Abrir turma', icon: <ListChecks className="h-4 w-4" /> },
+  professores: { label: 'Ficha', icon: <UserCircle className="h-4 w-4" /> },
+}
+
+/** Painel da disciplina: quem pode dar (vínculo), turmas do ano com o professor de cada uma. */
+function SubjectPanel({
+  item,
+  teachers,
+  canEdit,
+  year,
+  onChanged,
+}: {
+  item: Item
+  teachers: Named[]
+  canEdit: boolean
+  year: number
+  onChanged: () => void
+}) {
+  const [pending, start] = useTransition()
+  const [add, setAdd] = useState('')
+  const linked = (item.raw.linked as { id: string; name: string }[] | undefined) ?? []
+  const classes = (item.raw.class_list as { id: string; name: string; weekly: number; teacher: string | null }[] | undefined) ?? []
+  const available = teachers.filter((t) => !linked.some((l) => l.id === t.id))
+
+  function act(fn: () => Promise<{ success: boolean; error?: string }>, ok: string) {
+    start(async () => {
+      const r = await fn()
+      if (!r.success) toast.error(r.error ?? 'Não foi possível salvar.')
+      else {
+        toast.success(ok)
+        onChanged()
+      }
+    })
+  }
+
+  return (
+    <div className="mb-6 space-y-5 border-b border-areia-escura pb-5">
+      <section className="space-y-2">
+        <p className="label mb-0">Professores que dão {item.name}</p>
+        <p className="text-xs text-cinza">Só estes aparecem ao escolher o professor desta disciplina numa turma.</p>
+        {linked.length === 0 ? (
+          <p className="rounded-lg bg-dourado/15 px-3 py-2 text-sm text-dourado-escuro">Nenhum professor vinculado ainda.</p>
+        ) : (
+          <ul className="flex flex-wrap gap-1.5">
+            {linked.map((t) => (
+              <li key={t.id} className="inline-flex items-center gap-1 rounded-full border border-areia-escura bg-white py-0.5 pr-1 pl-2.5 text-sm text-marinho">
+                {t.name}
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="grid size-5 place-items-center rounded-full text-cinza hover:bg-vermelho hover:text-white"
+                    disabled={pending}
+                    title={`Desvincular ${t.name}`}
+                    onClick={() => act(() => unlinkTeacherSubject(t.id, item.id), `${t.name} desvinculado de ${item.name}.`)}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {canEdit && (
+          <div className="flex gap-2">
+            <select className="input min-h-9 flex-1 py-1" value={add} onChange={(e) => setAdd(e.target.value)} aria-label="Vincular professor">
+              <option value="">Vincular professor…</option>
+              {available.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn-primary min-h-9"
+              disabled={!add || pending}
+              onClick={() => {
+                const id = add
+                setAdd('')
+                act(() => linkTeacherSubject(id, item.id), 'Professor vinculado.')
+              }}
+            >
+              <Plus className="h-4 w-4" /> Vincular
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-2">
+        <p className="label mb-0">Turmas com {item.name} em {year}</p>
+        {classes.length === 0 ? (
+          <p className="text-sm text-cinza">Nenhuma turma tem esta disciplina.</p>
+        ) : (
+          <ul className="divide-y divide-areia-escura rounded-lg border border-areia-escura">
+            {classes.map((c) => (
+              <li key={c.id}>
+                <Link href={`/dashboard/cadastros/turmas/${c.id}#disciplinas`} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm hover:bg-areia">
+                  <span className="font-medium text-marinho">{c.name}</span>
+                  <span className={cn('text-xs', c.teacher ? 'text-cinza' : 'font-semibold text-dourado-escuro')}>
+                    {c.weekly} aulas · {c.teacher ?? 'sem professor'}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {canEdit && <p className="label mb-0">Dados da disciplina</p>}
     </div>
   )
 }

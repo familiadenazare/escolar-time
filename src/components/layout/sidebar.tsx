@@ -31,7 +31,7 @@ const NAV_GROUPS: NavGroup[] = [
   // O menu segue a ordem do trabalho: cadastrar, montar o horário, publicar e acompanhar.
   {
     title: '1 · Cadastros',
-    items: [{ label: 'Mapa e turmas', href: '/dashboard/cadastros', icon: FolderTree }],
+    items: [{ label: 'Cadastros e turmas', href: '/dashboard/cadastros', icon: FolderTree }],
   },
   {
     title: '2 · Montar',

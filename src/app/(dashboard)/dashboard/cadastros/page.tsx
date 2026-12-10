@@ -25,15 +25,15 @@ type Search = {
 }
 
 const ABAS = [
-  { key: 'mapa', label: 'Mapa' },
   { key: 'gerenciar', label: 'Gerenciar' },
+  { key: 'mapa', label: 'Mapa' },
 ] as const
 
 export default async function CadastrosPage({ searchParams }: { searchParams: Promise<Search> }) {
   const { tenant_id } = await requireProfile()
   const sp = await searchParams
-  // Mapa é a tela principal; "tipo" na URL abre direto em Gerenciar.
-  const aba = sp.aba === 'gerenciar' || (sp.aba !== 'mapa' && sp.tipo) ? 'gerenciar' : 'mapa'
+  // Gerenciar é a tela principal; o Mapa (árvore) abre com ?aba=mapa.
+  const aba = sp.aba === 'mapa' ? 'mapa' : 'gerenciar'
   const tipo: EntityType = isEntityType(sp.tipo) ? sp.tipo : 'turmas'
 
   const selected = await getSelectedYear(tenant_id)
@@ -53,14 +53,14 @@ export default async function CadastrosPage({ searchParams }: { searchParams: Pr
         <h1 className="page-title">Cadastros e Atribuições</h1>
         <p className="mt-1 text-sm text-cinza">
           Ano letivo de <b className="text-marinho">{year}</b> · {YEAR_STATUS_LABELS[selected.status].toLowerCase()}.
-          O Mapa mostra tudo de uma vez e é onde se atribui professor; Gerenciar lista cada cadastro.
+          Siga a sequência da esquerda para a direita; clique num card para abrir tudo dele. O Mapa mostra a árvore inteira.
         </p>
       </div>
       <nav className="flex gap-1" aria-label="Subabas">
         {ABAS.map((a) => (
           <Link
             key={a.key}
-            href={a.key === 'gerenciar' ? `/dashboard/cadastros?tipo=${tipo}` : '/dashboard/cadastros'}
+            href={a.key === 'gerenciar' ? `/dashboard/cadastros?tipo=${tipo}` : '/dashboard/cadastros?aba=mapa'}
             aria-current={aba === a.key ? 'page' : undefined}
             className={cn(
               'btn min-h-9 px-3 text-sm',

@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState, useTransition, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Check, Circle, Copy, Pencil, PencilRuler, Plus, Trash2, Wand2 } from 'lucide-react'
+import { Check, Circle, Copy, Pencil, PencilRuler, Plus, Trash2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -61,14 +61,13 @@ export function MontagemTurma({
       { n: 2, label: 'Grade horária', state: activeGrid ? 'done' : 'todo', hint: activeGrid ? `${activeGrid.lessons} aulas/semana` : 'nenhuma grade ativa' },
       { n: 3, label: 'Disciplinas e carga', state: matrix, hint: subjects.length === 0 ? 'nenhuma disciplina' : capacity === null ? `${total} aulas` : `${total} de ${capacity} aulas` },
       { n: 4, label: 'Professores', state: profs, hint: subjects.length === 0 ? '—' : noTeacher === 0 ? 'todos definidos' : `${noTeacher} sem professor` },
-      { n: 5, label: 'Regente e horário', state: ready ? (cls.homeroomId ? 'done' : 'optional') : 'todo', hint: cls.homeroomName ?? 'sem regente' },
+      { n: 5, label: 'Regente', state: ready ? (cls.homeroomId ? 'done' : 'optional') : 'todo', hint: cls.homeroomName ?? 'sem regente' },
     ]
   }, [cls, activeGrid, subjects, capacity, total, noTeacher])
 
-  const firstOpen = steps.find((s) => s.state === 'todo' || s.state === 'partial')?.n ?? 5
-  const [step, setStep] = useState(initialStep ?? firstOpen)
   const [editOpen, setEditOpen] = useState(false)
   const [copyOpen, setCopyOpen] = useState(false)
+  const [poolOpen, setPoolOpen] = useState(subjects.length === 0)
   const [pending, start] = useTransition()
 
   function act(fn: () => Promise<Result>, ok?: string) {
@@ -82,181 +81,178 @@ export function MontagemTurma({
     })
   }
 
+  // Tudo da turma numa página só; a barra de passos leva à seção (e ?passo=N também).
+  const ANCHOR: Record<number, string> = { 1: 'dados', 2: 'grade', 3: 'disciplinas', 4: 'disciplinas', 5: 'regente' }
+  function goTo(n: number) {
+    document.getElementById(ANCHOR[n] ?? 'dados')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  useEffect(() => {
+    if (initialStep && initialStep > 1) document.getElementById(ANCHOR[initialStep] ?? 'dados')?.scrollIntoView({ block: 'start' })
+    // só na abertura
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const done = steps.filter((s) => s.state === 'done' || s.state === 'optional').length
 
   return (
     <div className="space-y-5">
-      <div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div id="dados" className="scroll-mt-4 space-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <h1 className="page-title flex items-center gap-2 text-xl sm:text-2xl">
             <span className="inline-block h-5 w-1.5 rounded-full" style={{ background: cls.segmentColor ?? '#212F5C' }} />
             {cls.name}
           </h1>
-          <span className="text-xs text-cinza">
-            {cls.unitName} · {cls.segmentName ?? 'sem segmento'} · {cls.shift ? SHIFT[cls.shift] : 'sem turno'} · {cls.year}
-            {!cls.active && ' · inativa'}
+          <span className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="chip">{cls.unitName}</span>
+            <span className={cn('chip', !cls.segmentId && 'bg-dourado/20 text-dourado-escuro')}>{cls.segmentName ?? 'sem segmento'}</span>
+            <span className={cn('chip', !cls.shift && 'bg-dourado/20 text-dourado-escuro')}>{cls.shift ? SHIFT[cls.shift] : 'sem turno'}</span>
+            <span className="chip">{cls.year}</span>
+            {!cls.active && <span className="chip">inativa</span>}
           </span>
-          <span className={cn('chip ml-auto', done === 5 ? 'bg-verde/10 text-verde' : 'bg-dourado/20 text-dourado-escuro')}>{done} de 5 passos</span>
-          {canEdit && data.others.length > 0 && (
-            <button type="button" className="btn-outline min-h-8 px-3 py-1 text-xs" onClick={() => setCopyOpen(true)}>
-              <Copy className="h-3.5 w-3.5" /> Copiar tudo de outra turma
-            </button>
-          )}
+          <span className="ml-auto flex flex-wrap items-center gap-1.5">
+            <span className={cn('chip', done === 5 ? 'bg-verde/10 text-verde' : 'bg-dourado/20 text-dourado-escuro')}>{done} de 5 prontos</span>
+            {canEdit && (
+              <button type="button" className="btn-ghost min-h-8 px-2.5 py-1 text-xs" onClick={() => setEditOpen(true)}>
+                <Pencil className="h-3.5 w-3.5" /> Editar dados
+              </button>
+            )}
+            {canEdit && data.others.length > 0 && (
+              <button type="button" className="btn-outline min-h-8 px-3 py-1 text-xs" onClick={() => setCopyOpen(true)}>
+                <Copy className="h-3.5 w-3.5" /> Copiar tudo de outra turma
+              </button>
+            )}
+          </span>
         </div>
+
+        {/* Checklist: o que já está pronto; clicar leva à seção */}
+        <ol className="sticky top-0 z-20 -mx-1 flex gap-1 overflow-x-auto bg-areia/95 px-1 py-1.5 backdrop-blur" aria-label="O que falta na turma">
+          {steps.map((s) => (
+            <li key={s.n} className="min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={() => goTo(s.n)}
+                title={s.hint}
+                className="flex w-full items-center gap-2 rounded-lg border border-areia-escura bg-white px-2.5 py-1.5 text-left text-marinho transition hover:border-marinho/50"
+              >
+                <StepMark n={s.n} state={s.state} small />
+                <span className="min-w-0">
+                  <span className="block truncate text-xs font-semibold">{s.label}</span>
+                  <span className="hidden truncate text-[10px] text-cinza lg:block">{s.hint}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
       </div>
 
-      {/* Barra de passos */}
-      <ol className="flex gap-1 overflow-x-auto" aria-label="Passos da montagem">
-        {steps.map((s) => (
-          <li key={s.n} className="min-w-0 flex-1">
-            <button
-              type="button"
-              onClick={() => setStep(s.n)}
-              aria-current={step === s.n ? 'step' : undefined}
-              title={s.hint}
-              className={cn(
-                'flex w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition',
-                step === s.n ? 'border-marinho bg-marinho text-white' : 'border-areia-escura bg-white text-marinho hover:border-marinho/50'
-              )}
+      {/* Grade horária */}
+      <Section id="grade" title="Grade horária" subtitle="Os dias e horários de aula da turma. É ela que diz quantas aulas cabem por semana.">
+        {grids.length === 0 ? (
+          <p className="rounded-lg bg-dourado/15 px-3 py-2 text-sm text-dourado-escuro">Esta turma ainda não tem grade horária.</p>
+        ) : (
+          <ul className="space-y-2">
+            {grids.map((g) => (
+              <li key={g.id} className={cn('flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm', g.active ? 'border-verde/40 bg-verde/5' : 'border-areia-escura bg-white opacity-70')}>
+                <span className="font-medium text-marinho">{g.name}</span>
+                <span className="text-xs text-cinza">{g.vigencia ? `vigência ${g.vigencia}` : 'sem vigência'} · {g.days.map((d) => DAY[d]).join(', ')}</span>
+                <span className="chip">{g.lessons} aulas/semana</span>
+                {g.routines.length > 0 && <span className="chip bg-teal/10 text-teal">{g.routines.length} rotina(s)</span>}
+                <span className={cn('chip', g.active ? 'bg-verde/10 text-verde' : '')}>{g.active ? 'ativa' : 'inativa'}</span>
+                {canEdit && (
+                  <Link href={`/dashboard/grids/${g.id}/edit`} className="btn-ghost ml-auto min-h-8 px-2 text-xs">
+                    <Pencil className="h-3.5 w-3.5" /> editar horários
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {activeGrid && <GridPreview grid={activeGrid} />}
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/dashboard/grids/new?turma=${cls.id}`} className="btn-outline min-h-9">
+              <Plus className="h-4 w-4" /> Nova grade do zero
+            </Link>
+            {data.siblings.length > 0 && <CopyGridButton siblings={data.siblings} pending={pending} onCopy={(gid) => act(() => copyGridFromClass(gid, cls.id), 'Grade copiada.')} />}
+          </div>
+        )}
+      </Section>
+
+      {/* Disciplinas, carga e professores */}
+      <Section
+        id="disciplinas"
+        title="Disciplinas e professores"
+        subtitle="Cada linha é uma disciplina da turma: quantas aulas por semana, se pode ter aula dupla e quem dá. O total precisa bater com a grade."
+      >
+        {canEdit && (
+          <div>
+            <button type="button" onClick={() => setPoolOpen((v) => !v)} className={cn('btn min-h-9 px-3', poolOpen ? 'bg-marinho text-white' : 'btn-outline')}>
+              <Plus className="h-4 w-4" /> {poolOpen ? 'Fechar a escolha de disciplinas' : 'Adicionar disciplinas'}
+            </button>
+          </div>
+        )}
+        {canEdit && poolOpen && <SubjectPool data={data} pending={pending} act={act} />}
+        <MatrixTable data={data} canEdit={canEdit} pending={pending} act={act} capacity={capacity} total={total} />
+      </Section>
+
+      {/* Regente e prontidão */}
+      <Section id="regente" title="Regente e horário" subtitle="A regente conduz as rotinas da grade (leitura, acolhida…) e não pode estar em aula em outra turma nesses horários.">
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-2">
+            <label className="label" htmlFor="homeroom">Regente</label>
+            <select
+              id="homeroom"
+              className="input"
+              value={cls.homeroomId ?? ''}
+              disabled={!canEdit || pending}
+              onChange={(e) => act(() => setHomeroomTeacher(cls.id, e.target.value || null), e.target.value ? 'Regente definida.' : 'Regente removida.')}
             >
-              <StepMark n={s.n} state={s.state} current={step === s.n} small />
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-semibold">{s.label}</span>
-                <span className={cn('hidden truncate text-[10px] lg:block', step === s.n ? 'text-white/80' : 'text-cinza')}>{s.hint}</span>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-
-      {/* Conteúdo do passo */}
-      {step === 1 && (
-        <Section title="1 · Dados da turma" subtitle="Nome, turno, unidade e segmento. O segmento define a matriz padrão e onde a turma aparece no Mapa.">
-          <dl className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <Item label="Nome" value={cls.name} />
-            <Item label="Unidade" value={cls.unitName} />
-            <Item label="Segmento" value={cls.segmentName ?? 'sem segmento'} warn={!cls.segmentId} />
-            <Item label="Turno" value={cls.shift ? SHIFT[cls.shift]! : 'sem turno'} warn={!cls.shift} />
-          </dl>
-          {canEdit && (
-            <button className="btn-outline min-h-9" onClick={() => setEditOpen(true)}>
-              <Pencil className="h-4 w-4" /> Editar dados
-            </button>
-          )}
-          <Next onClick={() => setStep(2)} />
-        </Section>
-      )}
-
-      {step === 2 && (
-        <Section title="2 · Grade horária" subtitle="Os dias e horários de aula da turma. É ela que diz quantas aulas cabem por semana.">
-          {grids.length === 0 ? (
-            <p className="rounded-lg bg-dourado/15 px-3 py-2 text-sm text-dourado-escuro">Esta turma ainda não tem grade horária.</p>
-          ) : (
-            <ul className="space-y-2">
-              {grids.map((g) => (
-                <li key={g.id} className={cn('flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2 text-sm', g.active ? 'border-verde/40 bg-verde/5' : 'border-areia-escura bg-white opacity-70')}>
-                  <span className="font-medium text-marinho">{g.name}</span>
-                  <span className="text-xs text-cinza">{g.vigencia ? `vigência ${g.vigencia}` : 'sem vigência'} · {g.days.map((d) => DAY[d]).join(', ')}</span>
-                  <span className="chip">{g.lessons} aulas/semana</span>
-                  {g.routines.length > 0 && <span className="chip bg-teal/10 text-teal">{g.routines.length} rotina(s)</span>}
-                  <span className={cn('chip', g.active ? 'bg-verde/10 text-verde' : '')}>{g.active ? 'ativa' : 'inativa'}</span>
-                  {canEdit && (
-                    <Link href={`/dashboard/grids/${g.id}/edit`} className="btn-ghost ml-auto min-h-8 px-2 text-xs">
-                      <Pencil className="h-3.5 w-3.5" /> editar horários
-                    </Link>
-                  )}
+              <option value="">Sem regente</option>
+              {teachers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                  {t.maxWeekly ? ` (${t.load}/${t.maxWeekly})` : ` (${t.load} aulas)`}
+                </option>
+              ))}
+            </select>
+            {activeGrid && activeGrid.routines.length > 0 ? (
+              <div className="rounded-lg border border-teal/30 bg-teal/5 p-3 text-xs text-teal-dark">
+                <p className="mb-1 font-semibold">Rotinas da grade que a regente conduz</p>
+                <ul className="space-y-0.5">
+                  {activeGrid.routines.map((r, i) => (
+                    <li key={i}>{DAY[r.day]} {r.order}ª · {r.label || 'Rotina'} ({r.start}–{r.end})</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="text-xs text-cinza">A grade ativa não tem rotinas; a regente é opcional.</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <p className="label">Pronto para o horário?</p>
+            <ul className="space-y-1.5 text-sm">
+              {steps.slice(0, 4).map((s) => (
+                <li key={s.n} className="flex items-center gap-2">
+                  <StepMark n={s.n} state={s.state} small />
+                  <button type="button" className="text-left hover:underline" onClick={() => goTo(s.n)}>
+                    {s.label}: <span className="text-cinza">{s.hint}</span>
+                  </button>
                 </li>
               ))}
             </ul>
-          )}
-          {canEdit && (
-            <div className="flex flex-wrap gap-2">
-              <Link href={`/dashboard/grids/new?turma=${cls.id}`} className="btn-outline min-h-9">
-                <Plus className="h-4 w-4" /> Nova grade do zero
-              </Link>
-              {data.siblings.length > 0 && <CopyGridButton siblings={data.siblings} pending={pending} onCopy={(gid) => act(() => copyGridFromClass(gid, cls.id), 'Grade copiada.')} />}
-            </div>
-          )}
-          <Next onClick={() => setStep(3)} />
-        </Section>
-      )}
-
-      {step === 3 && (
-        <Section
-          title="3 · Disciplinas e carga"
-          subtitle="Uma linha por disciplina: quantas aulas por semana e se pode ter aula dupla. O total precisa bater com a grade."
-        >
-          <MatrixTable data={data} canEdit={canEdit} pending={pending} act={act} capacity={capacity} total={total} withTeachers={false} />
-          <Next onClick={() => setStep(4)} />
-        </Section>
-      )}
-
-      {step === 4 && (
-        <Section title="4 · Professores" subtitle="Quem dá cada disciplina. A carga mostrada é a soma das aulas do professor no ano, contra o limite dele.">
-          <MatrixTable data={data} canEdit={canEdit} pending={pending} act={act} capacity={capacity} total={total} withTeachers />
-          <Next onClick={() => setStep(5)} />
-        </Section>
-      )}
-
-      {step === 5 && (
-        <Section title="5 · Regente e horário" subtitle="A regente conduz as rotinas da grade (leitura, acolhida…) e não pode estar em aula em outra turma nesses horários.">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="space-y-2">
-              <label className="label" htmlFor="homeroom">Regente</label>
-              <select
-                id="homeroom"
-                className="input"
-                value={cls.homeroomId ?? ''}
-                disabled={!canEdit || pending}
-                onChange={(e) => act(() => setHomeroomTeacher(cls.id, e.target.value || null), e.target.value ? 'Regente definida.' : 'Regente removida.')}
-              >
-                <option value="">Sem regente</option>
-                {teachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.maxWeekly ? ` (${t.load}/${t.maxWeekly})` : ` (${t.load} aulas)`}
-                  </option>
-                ))}
-              </select>
-              {activeGrid && activeGrid.routines.length > 0 ? (
-                <div className="rounded-lg border border-teal/30 bg-teal/5 p-3 text-xs text-teal-dark">
-                  <p className="mb-1 font-semibold">Rotinas da grade que a regente conduz</p>
-                  <ul className="space-y-0.5">
-                    {activeGrid.routines.map((r, i) => (
-                      <li key={i}>{DAY[r.day]} {r.order}ª · {r.label || 'Rotina'} ({r.start}–{r.end})</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : (
-                <p className="text-xs text-cinza">A grade ativa não tem rotinas; a regente é opcional.</p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <p className="label">Pronto para o horário?</p>
-              <ul className="space-y-1.5 text-sm">
-                {steps.slice(0, 4).map((s) => (
-                  <li key={s.n} className="flex items-center gap-2">
-                    <StepMark n={s.n} state={s.state} small />
-                    <button type="button" className="text-left hover:underline" onClick={() => setStep(s.n)}>
-                      {s.label}: <span className="text-cinza">{s.hint}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {steps.slice(0, 4).every((s) => s.state === 'done') ? (
-                <div className="rounded-lg bg-verde/10 p-3 text-sm text-verde">
-                  <Check className="mr-1 inline h-4 w-4" /> Tudo certo. A turma entra no próximo rascunho do Estúdio.
-                  <Link href="/dashboard/estudio" className="mt-2 flex items-center gap-1 font-semibold underline">
-                    <PencilRuler className="h-4 w-4" /> Abrir o Estúdio de horários
-                  </Link>
-                </div>
-              ) : (
-                <p className="rounded-lg bg-dourado/15 p-3 text-sm text-dourado-escuro">Complete os passos acima para a turma entrar no horário sem pendências.</p>
-              )}
-            </div>
+            {steps.slice(0, 4).every((s) => s.state === 'done') ? (
+              <div className="rounded-lg bg-verde/10 p-3 text-sm text-verde">
+                <Check className="mr-1 inline h-4 w-4" /> Tudo certo. A turma entra no próximo rascunho do Estúdio.
+                <Link href={`/dashboard/montar`} className="mt-2 flex items-center gap-1 font-semibold underline">
+                  <PencilRuler className="h-4 w-4" /> Montar o horário
+                </Link>
+              </div>
+            ) : (
+              <p className="rounded-lg bg-dourado/15 p-3 text-sm text-dourado-escuro">Complete o que está em amarelo acima para a turma entrar no horário sem pendências.</p>
+            )}
           </div>
-        </Section>
-      )}
+        </div>
+      </Section>
 
       {canEdit && copyOpen && <CopyAllModal data={data} onClose={() => setCopyOpen(false)} />}
 
@@ -291,7 +287,7 @@ export function MontagemTurma({
   )
 }
 
-// ─── Tabela da matriz (passos 3 e 4) ─────────────────────────────────────────
+// ─── Tabela: disciplina, carga, aula dupla, professor e agrupamento numa linha ─
 
 function MatrixTable({
   data,
@@ -300,7 +296,6 @@ function MatrixTable({
   act,
   capacity,
   total,
-  withTeachers,
 }: {
   data: MontagemData
   canEdit: boolean
@@ -308,53 +303,52 @@ function MatrixTable({
   act: (fn: () => Promise<Result>, ok?: string) => void
   capacity: number | null
   total: number
-  withTeachers: boolean
 }) {
   const { subjects, teachers } = data
   const diff = capacity === null ? null : total - capacity
 
   return (
-    <div className="space-y-3">
-      {canEdit && !withTeachers && <SubjectPool data={data} pending={pending} act={act} />}
-
-      <div className="card overflow-x-auto p-0">
-        <table className="tabela tabela-compacta">
-          <thead>
+    <div className="card overflow-x-auto p-0">
+      <table className="tabela tabela-compacta">
+        <thead>
+          <tr>
+            <th>Disciplina</th>
+            <th className="w-24">Aulas / sem</th>
+            <th className="w-16 text-center">Dupla</th>
+            <th>Professor</th>
+            <th className="w-32">Agrupada</th>
+            {canEdit && <th className="w-12" />}
+          </tr>
+        </thead>
+        <tbody>
+          {subjects.length === 0 && (
             <tr>
-              <th>Disciplina</th>
-              <th className="w-28">Aulas / sem</th>
-              {!withTeachers && <th className="w-24">Aula dupla</th>}
-              {!withTeachers && <th className="w-36">Agrupada</th>}
-              {withTeachers && <th>Professor</th>}
-              {canEdit && <th className="w-12" />}
+              <td colSpan={6} className="py-8 text-center text-sm text-cinza">Nenhuma disciplina nesta turma ainda. Use “Adicionar disciplinas”.</td>
             </tr>
-          </thead>
-          <tbody>
-            {subjects.length === 0 && (
-              <tr>
-                <td colSpan={5} className="py-8 text-center text-sm text-cinza">Nenhuma disciplina nesta turma ainda.</td>
-              </tr>
-            )}
-            {subjects.map((s) => (
-              <SubjectRow key={s.classSubjectId} s={s} teachers={teachers} canEdit={canEdit} pending={pending} act={act} withTeachers={withTeachers} />
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td className="font-semibold text-marinho">Total</td>
-              <td colSpan={withTeachers ? 2 : 4}>
-                <span className={cn('inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-sm font-semibold', diff === 0 ? 'bg-verde/10 text-verde' : diff === null ? 'text-marinho' : 'bg-dourado/20 text-dourado-escuro')}>
-                  {total} aulas
-                  {capacity !== null && ` · grade comporta ${capacity}`}
-                  {diff !== null && diff !== 0 && (diff > 0 ? ` · sobram ${diff}` : ` · faltam ${-diff}`)}
-                  {capacity === null && ' · sem grade ativa para comparar'}
+          )}
+          {subjects.map((s) => (
+            <SubjectRow key={s.classSubjectId} s={s} teachers={teachers} canEdit={canEdit} pending={pending} act={act} />
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td className="font-semibold text-marinho">Total</td>
+            <td colSpan={5}>
+              <span className={cn('inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-sm font-semibold', diff === 0 ? 'bg-verde/10 text-verde' : diff === null ? 'text-marinho' : 'bg-dourado/20 text-dourado-escuro')}>
+                {total} aulas
+                {capacity !== null && ` · grade comporta ${capacity}`}
+                {diff !== null && diff !== 0 && (diff > 0 ? ` · sobram ${diff}` : ` · faltam ${-diff}`)}
+                {capacity === null && ' · sem grade ativa para comparar'}
+              </span>
+              {subjects.some((s) => !s.teacherId) && (
+                <span className="ml-2 inline-flex rounded-md bg-dourado/20 px-2 py-0.5 text-sm font-semibold text-dourado-escuro">
+                  {subjects.filter((s) => !s.teacherId).length} sem professor
                 </span>
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-
+              )}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
     </div>
   )
 }
@@ -486,14 +480,12 @@ function SubjectRow({
   canEdit,
   pending,
   act,
-  withTeachers,
 }: {
   s: MontagemSubject
   teachers: MontagemData['teachers']
   canEdit: boolean
   pending: boolean
   act: (fn: () => Promise<Result>, ok?: string) => void
-  withTeachers: boolean
 }) {
   const current = teachers.find((t) => t.id === s.teacherId)
   const [showAll, setShowAll] = useState(false)
@@ -506,111 +498,136 @@ function SubjectRow({
         <span className="inline-flex items-center gap-2 font-medium text-marinho">
           <i className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: s.color ?? '#5D6678' }} aria-hidden />
           {s.name}
-          {s.groupKey && withTeachers && <span className="chip px-1.5 py-0 text-[10px]">agrupada: {s.groupKey}</span>}
         </span>
       </td>
       <td>
-        {withTeachers ? (
-          <span className="tabular-nums">{s.weekly}</span>
-        ) : (
-          <input
-            type="number"
-            min={1}
-            max={40}
-            defaultValue={s.weekly}
-            disabled={!canEdit || pending}
-            className="input min-h-9 w-20 py-1 text-center"
-            aria-label={`Aulas por semana de ${s.name}`}
-            onBlur={(e) => {
-              const v = Number(e.target.value)
-              if (v !== s.weekly && v >= 1) act(() => updateClassSubject(s.classSubjectId, v, s.allowDouble))
-            }}
-          />
-        )}
+        <input
+          type="number"
+          min={1}
+          max={40}
+          defaultValue={s.weekly}
+          disabled={!canEdit || pending}
+          className="input min-h-9 w-16 py-1 text-center"
+          aria-label={`Aulas por semana de ${s.name}`}
+          onBlur={(e) => {
+            const v = Number(e.target.value)
+            if (v !== s.weekly && v >= 1) act(() => updateClassSubject(s.classSubjectId, v, s.allowDouble))
+          }}
+        />
       </td>
-      {!withTeachers && (
-        <td>
-          <input
-            type="checkbox"
-            checked={s.allowDouble}
+      <td className="text-center">
+        <input
+          type="checkbox"
+          checked={s.allowDouble}
+          disabled={!canEdit || pending}
+          aria-label={`Aula dupla em ${s.name}`}
+          onChange={(e) => act(() => updateClassSubject(s.classSubjectId, s.weekly, e.target.checked))}
+        />
+      </td>
+      <td>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            className={cn('input min-h-9 w-auto max-w-[260px] py-1 text-sm', !s.teacherId && 'border-dourado bg-dourado/10')}
+            value={s.teacherId ?? ''}
             disabled={!canEdit || pending}
-            aria-label={`Aula dupla em ${s.name}`}
-            onChange={(e) => act(() => updateClassSubject(s.classSubjectId, s.weekly, e.target.checked))}
-          />
-        </td>
-      )}
-      {!withTeachers && (
-        <td>
-          <input
-            type="text"
-            defaultValue={s.groupKey ?? ''}
-            placeholder="chave (ex.: ING6)"
-            disabled={!canEdit || pending}
-            className="input min-h-9 w-32 py-1 text-xs uppercase"
-            aria-label={`Chave de aula agrupada de ${s.name}`}
-            title="Disciplinas com a mesma chave em turmas diferentes acontecem no mesmo horário (ex.: Inglês de duas turmas juntas)."
-            onBlur={(e) => {
-              const v = e.target.value.trim().toUpperCase() || null
-              if (v !== (s.groupKey ?? null)) act(() => setGroupKey(s.classSubjectId, v))
+            aria-label={`Professor de ${s.name}`}
+            onChange={(e) => {
+              const v = e.target.value
+              act(() => (v ? assignTeacher(s.classSubjectId, v) : removeAssignment(s.classSubjectId)), v ? 'Professor definido.' : 'Professor removido.')
             }}
-          />
-        </td>
-      )}
-      {withTeachers && (
-        <td>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              className={cn('input min-h-9 w-auto max-w-[260px] py-1 text-sm', !s.teacherId && 'border-dourado bg-dourado/10')}
-              value={s.teacherId ?? ''}
-              disabled={!canEdit || pending}
-              aria-label={`Professor de ${s.name}`}
-              onChange={(e) => {
-                const v = e.target.value
-                act(() => (v ? assignTeacher(s.classSubjectId, v) : removeAssignment(s.classSubjectId)), v ? 'Professor definido.' : 'Professor removido.')
-              }}
-            >
-              <option value="">{linked.length === 0 && !showAll ? 'Ninguém vinculado a esta disciplina' : 'Sem professor'}</option>
-              {options.map((t) => {
-                const after = t.id === s.teacherId ? t.load : t.load + s.weekly
-                const over = t.maxWeekly != null && after > t.maxWeekly
-                const isLinked = t.subjectIds.includes(s.subjectId)
-                return (
-                  <option key={t.id} value={t.id}>
-                    {t.name} · {t.maxWeekly ? `${after}/${t.maxWeekly}` : `${after} aulas`}{over ? ' ⚠' : ''}{showAll && !isLinked ? ' (não vinculado)' : ''}
-                  </option>
-                )
-              })}
-            </select>
-            {canEdit && (
-              <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs text-cinza underline hover:text-marinho" title="Ao escolher alguém de fora da lista, o vínculo com a disciplina é criado">
-                {showAll ? 'só vinculados' : `ver todos (${teachers.length})`}
-              </button>
-            )}
-            {current && (
-              <span className={cn('text-xs', current.maxWeekly != null && current.load > current.maxWeekly ? 'font-semibold text-vermelho' : 'text-cinza')}>
-                {current.load} aulas no ano{current.maxWeekly ? ` de ${current.maxWeekly}` : ''}
-              </span>
-            )}
-          </div>
-        </td>
-      )}
-      {canEdit && (
-        <td>
-          {!withTeachers && (
-            <button
-              className="btn-ghost min-h-8 px-2 text-cinza hover:text-vermelho"
-              disabled={pending}
-              title="Tirar da turma"
-              onClick={() => {
-                if (confirm(`Tirar ${s.name} da turma?`)) act(() => removeSubjectFromClass(s.classSubjectId), 'Disciplina removida.')
-              }}
-            >
-              <Trash2 className="h-4 w-4" />
+          >
+            <option value="">{linked.length === 0 && !showAll ? 'Ninguém vinculado a esta disciplina' : 'Sem professor'}</option>
+            {options.map((t) => {
+              const after = t.id === s.teacherId ? t.load : t.load + s.weekly
+              const over = t.maxWeekly != null && after > t.maxWeekly
+              const isLinked = t.subjectIds.includes(s.subjectId)
+              return (
+                <option key={t.id} value={t.id}>
+                  {t.name} · {t.maxWeekly ? `${after}/${t.maxWeekly}` : `${after} aulas`}{over ? ' ⚠' : ''}{showAll && !isLinked ? ' (não vinculado)' : ''}
+                </option>
+              )
+            })}
+          </select>
+          {canEdit && (
+            <button type="button" onClick={() => setShowAll((v) => !v)} className="text-xs text-cinza underline hover:text-marinho" title="Ao escolher alguém de fora da lista, o vínculo com a disciplina é criado">
+              {showAll ? 'só vinculados' : `ver todos`}
             </button>
           )}
+          {current && current.maxWeekly != null && current.load > current.maxWeekly && (
+            <span className="text-xs font-semibold text-vermelho">{current.load}/{current.maxWeekly} no ano</span>
+          )}
+        </div>
+      </td>
+      <td>
+        <input
+          type="text"
+          defaultValue={s.groupKey ?? ''}
+          placeholder="—"
+          disabled={!canEdit || pending}
+          className="input min-h-9 w-28 py-1 text-xs uppercase"
+          aria-label={`Chave de aula agrupada de ${s.name}`}
+          title="Disciplinas com a mesma chave em turmas diferentes acontecem no mesmo horário (ex.: Inglês de duas turmas juntas)."
+          onBlur={(e) => {
+            const v = e.target.value.trim().toUpperCase() || null
+            if (v !== (s.groupKey ?? null)) act(() => setGroupKey(s.classSubjectId, v))
+          }}
+        />
+      </td>
+      {canEdit && (
+        <td>
+          <button
+            className="btn-ghost min-h-8 px-2 text-cinza hover:text-vermelho"
+            disabled={pending}
+            title="Tirar da turma"
+            onClick={() => {
+              if (confirm(`Tirar ${s.name} da turma?`)) act(() => removeSubjectFromClass(s.classSubjectId), 'Disciplina removida.')
+            }}
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
         </td>
       )}
     </tr>
+  )
+}
+
+// ─── Prévia da grade (dias × aulas) ───────────────────────────────────────────
+
+function GridPreview({ grid }: { grid: MontagemData['grids'][number] }) {
+  const days = [...new Set(grid.slots.map((s) => s.day))].sort((a, b) => a - b)
+  const orders = [...new Set(grid.slots.map((s) => s.order))].sort((a, b) => a - b)
+  const at = new Map(grid.slots.map((s) => [`${s.day}:${s.order}`, s]))
+  if (days.length === 0) return null
+  return (
+    <div className="overflow-x-auto rounded-lg border border-areia-escura">
+      <table className="w-full border-collapse text-[11px]">
+        <thead>
+          <tr className="bg-marinho text-white">
+            <th className="px-2 py-1 text-left font-medium">Aula</th>
+            {days.map((d) => (
+              <th key={d} className="px-2 py-1 text-center font-medium">{DAY[d]}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {orders.map((o) => (
+            <tr key={o} className="border-t border-areia-escura">
+              <td className="bg-areia px-2 py-0.5 font-semibold text-marinho">{o}ª</td>
+              {days.map((d) => {
+                const s = at.get(`${d}:${o}`)
+                if (!s) return <td key={d} className="bg-areia-escura/30" />
+                const kind = s.type === 'BREAK' ? 'bg-areia text-cinza italic' : s.type === 'ROUTINE' ? 'bg-teal/10 text-teal-dark' : 'text-marinho'
+                return (
+                  <td key={d} className={cn('px-2 py-0.5 text-center tabular-nums', kind)}>
+                    {s.type === 'LESSON' ? `${s.start}–${s.end}` : (s.label || (s.type === 'BREAK' ? 'Intervalo' : 'Rotina'))}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
@@ -733,9 +750,9 @@ function StepMark({ n, state, current, small }: { n: number; state: StepState; c
   )
 }
 
-function Section({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
+function Section({ id, title, subtitle, children }: { id?: string; title: string; subtitle: string; children: ReactNode }) {
   return (
-    <section className="card space-y-4 p-0">
+    <section id={id} className="card scroll-mt-16 space-y-4 p-0">
       <div className="rounded-t-xl border-b-4 border-dourado bg-marinho px-4 py-3 text-white">
         <h2 className="text-lg font-bold">{title}</h2>
         <p className="text-sm text-white/80">{subtitle}</p>
@@ -745,22 +762,5 @@ function Section({ title, subtitle, children }: { title: string; subtitle: strin
   )
 }
 
-function Item({ label, value, warn }: { label: string; value: string; warn?: boolean }) {
-  return (
-    <div className="rounded-lg bg-areia px-3 py-2">
-      <dt className="text-[11px] font-semibold tracking-wide text-cinza uppercase">{label}</dt>
-      <dd className={cn('font-medium', warn ? 'text-dourado-escuro' : 'text-marinho')}>{value}</dd>
-    </div>
-  )
-}
 
-function Next({ onClick }: { onClick: () => void }) {
-  return (
-    <div className="flex justify-end border-t border-areia-escura pt-3">
-      <button type="button" className="btn-primary min-h-9" onClick={onClick}>
-        Próximo passo <ArrowRight className="h-4 w-4" />
-      </button>
-    </div>
-  )
-}
 

@@ -13,6 +13,8 @@ export type MontagemGrid = {
   /** Aulas (slots LESSON) por semana. */
   lessons: number
   routines: { day: number; order: number; label: string | null; start: string; end: string }[]
+  /** Todos os horários da grade, para a prévia na tela da turma. */
+  slots: { day: number; order: number; type: string; label: string | null; start: string; end: string }[]
 }
 
 export type MontagemSubject = {
@@ -79,7 +81,11 @@ export async function loadMontagem(tenantId: string, classId: string): Promise<M
               coalesce((SELECT json_agg(json_build_object('day', s.day_of_week, 'order', s.slot_order, 'label', s.label,
                                                           'start', left(s.start_time, 5), 'end', left(s.end_time, 5))
                                         ORDER BY s.day_of_week, s.slot_order)
-                          FROM time_slots s WHERE s.time_grid_id = g.id AND s.type = 'ROUTINE'), '[]') AS routines
+                          FROM time_slots s WHERE s.time_grid_id = g.id AND s.type = 'ROUTINE'), '[]') AS routines,
+              coalesce((SELECT json_agg(json_build_object('day', s.day_of_week, 'order', s.slot_order, 'type', s.type, 'label', s.label,
+                                                          'start', left(s.start_time, 5), 'end', left(s.end_time, 5))
+                                        ORDER BY s.day_of_week, s.slot_order)
+                          FROM time_slots s WHERE s.time_grid_id = g.id AND s.day_of_week IS NOT NULL), '[]') AS slots
          FROM time_grids g WHERE g.class_group_id = $1 AND g.tenant_id = $2
         ORDER BY g.active DESC, g.vigencia DESC NULLS LAST, g.name`,
       [classId, tenantId],

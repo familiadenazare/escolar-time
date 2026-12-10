@@ -52,7 +52,7 @@ const SINGULAR: Record<string, string> = {
 
 /** Listas que não são página própria: o nível de cima é outro endereço. */
 const PARENT: Record<string, string> = {
-  '/dashboard/cadastros/turmas': '/dashboard/cadastros',
+  '/dashboard/cadastros/turmas': '/dashboard/cadastros?tipo=turmas',
   '/dashboard/cadastros/segmentos': '/dashboard/cadastros?tipo=segmentos',
   '/dashboard/teachers': '/dashboard/cadastros?tipo=professores',
   '/dashboard/classes': '/dashboard/cadastros?tipo=turmas',
