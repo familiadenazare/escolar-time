@@ -75,4 +75,15 @@ describe('banco (PGlite + migrations)', () => {
       db.query("INSERT INTO generated_schedules (tenant_id, name, status) VALUES ($1, 'x', 'INVENTADO')", [TENANT]),
     ).rejects.toThrow()
   })
+
+  it('vínculo professor–disciplina: atribuir cria o vínculo e a dupla é única', async () => {
+    const [t] = await db.query<{ id: string }>("INSERT INTO teachers (tenant_id, name) VALUES ($1, 'Paulo') RETURNING id", [TENANT])
+    const [s] = await db.query<{ id: string }>("INSERT INTO subjects (tenant_id, name, code) VALUES ($1, 'Física', 'FIS') RETURNING id", [TENANT])
+    await db.query('INSERT INTO teacher_subjects (tenant_id, teacher_id, subject_id) VALUES ($1, $2, $3)', [TENANT, t.id, s.id])
+    await expect(
+      db.query('INSERT INTO teacher_subjects (tenant_id, teacher_id, subject_id) VALUES ($1, $2, $3)', [TENANT, t.id, s.id]),
+    ).rejects.toThrow()
+    const rows = await db.query('SELECT 1 FROM teacher_subjects WHERE teacher_id = $1 AND subject_id = $2', [t.id, s.id])
+    expect(rows).toHaveLength(1)
+  })
 })

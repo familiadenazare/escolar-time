@@ -50,6 +50,8 @@ export type MapaTeacher = {
   maxWeekly: number | null
   /** Turmas em que é regente. */
   homerooms: number
+  /** Disciplinas vinculadas (habilitação). */
+  subjectIds: string[]
 }
 
 export type MapaData = {
@@ -97,7 +99,8 @@ export async function loadMapa(tenantId: string, year: number): Promise<MapaData
                          JOIN class_subjects cs ON cs.id = ta.class_subject_id
                          JOIN class_groups cg ON cg.id = cs.class_group_id
                         WHERE ta.teacher_id = t.id AND cg.year = $2 AND cg.active), 0)::int AS load,
-              (SELECT count(*) FROM class_groups cg WHERE cg.homeroom_teacher_id = t.id AND cg.year = $2 AND cg.active)::int AS homerooms
+              (SELECT count(*) FROM class_groups cg WHERE cg.homeroom_teacher_id = t.id AND cg.year = $2 AND cg.active)::int AS homerooms,
+              coalesce((SELECT json_agg(ts.subject_id) FROM teacher_subjects ts WHERE ts.teacher_id = t.id), '[]') AS "subjectIds"
          FROM teachers t WHERE t.tenant_id = $1 AND t.active ORDER BY t.name`,
       [tenantId, year],
     ),

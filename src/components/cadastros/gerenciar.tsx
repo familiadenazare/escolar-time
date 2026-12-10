@@ -84,6 +84,7 @@ export function Gerenciar({
   units,
   segments,
   teachers,
+  subjects,
   filters,
   drawer,
   children,
@@ -97,6 +98,7 @@ export function Gerenciar({
   units: Named[]
   segments: (Named & { code: string; color: string })[]
   teachers: Named[]
+  subjects: (Named & { color: string })[]
   filters: Filters
   drawer: DrawerState
   /** Conteúdo do tipo "anos" (vem do servidor). */
@@ -553,6 +555,7 @@ export function Gerenciar({
                   embedded
                   onDone={onSaved}
                   onCancel={closeDrawer}
+                  subjects={subjects}
                   initialData={editing?.raw as Parameters<typeof TeacherForm>[0]['initialData']}
                 />
               )}

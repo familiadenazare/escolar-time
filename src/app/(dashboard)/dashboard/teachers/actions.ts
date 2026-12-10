@@ -1,26 +1,58 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { run } from '@/lib/db'
+import { run, tx, type Queryable } from '@/lib/db'
 import { editorAction, type ActionResult } from '@/lib/actions'
 
 type FormData = {
   name: string
+  /** Disciplinas que leciona (vínculo usado ao escolher professor). */
+  subject_ids?: string[]
+  /** Limite de aulas por semana; null = sem limite. */
+  max_weekly_lessons?: number | null
+}
+
+function revalidate() {
+  revalidatePath('/dashboard/teachers')
+  revalidatePath('/dashboard/cadastros')
+}
+
+/** Deixa o professor vinculado exatamente às disciplinas da lista. */
+async function syncSubjects(q: Queryable, tenantId: string, teacherId: string, subjectIds: string[]) {
+  await q.query('DELETE FROM teacher_subjects WHERE teacher_id = $1 AND NOT (subject_id = ANY($2::uuid[]))', [teacherId, subjectIds])
+  if (subjectIds.length === 0) return
+  await q.query(
+    `INSERT INTO teacher_subjects (tenant_id, teacher_id, subject_id)
+     SELECT $1, $2, s.id FROM subjects s WHERE s.tenant_id = $1 AND s.id = ANY($3::uuid[])
+     ON CONFLICT DO NOTHING`,
+    [tenantId, teacherId, subjectIds],
+  )
 }
 
 export async function createTeacher(data: FormData): Promise<ActionResult> {
   return editorAction(async (p) => {
-    await run(p.id, 'INSERT INTO teachers (tenant_id, name) VALUES ($1, $2)', [p.tenant_id, data.name])
-    revalidatePath('/dashboard/teachers')
-    revalidatePath('/dashboard/cadastros')
+    await tx(p.id, async (q) => {
+      const row = await q.one<{ id: string }>(
+        'INSERT INTO teachers (tenant_id, name, max_weekly_lessons) VALUES ($1, $2, $3) RETURNING id',
+        [p.tenant_id, data.name, data.max_weekly_lessons ?? null],
+      )
+      await syncSubjects(q, p.tenant_id, row!.id, data.subject_ids ?? [])
+    })
+    revalidate()
   })
 }
 
 export async function updateTeacher(id: string, data: FormData): Promise<ActionResult> {
   return editorAction(async (p) => {
-    await run(p.id, 'UPDATE teachers SET name = $1 WHERE id = $2 AND tenant_id = $3', [data.name, id, p.tenant_id])
-    revalidatePath('/dashboard/teachers')
-    revalidatePath('/dashboard/cadastros')
+    await tx(p.id, async (q) => {
+      const rows = await q.query<{ id: string }>(
+        'UPDATE teachers SET name = $1, max_weekly_lessons = $2 WHERE id = $3 AND tenant_id = $4 RETURNING id',
+        [data.name, data.max_weekly_lessons ?? null, id, p.tenant_id],
+      )
+      if (rows.length === 0) throw new Error('Professor não encontrado.')
+      if (data.subject_ids) await syncSubjects(q, p.tenant_id, id, data.subject_ids)
+    })
+    revalidate()
   })
 }
 

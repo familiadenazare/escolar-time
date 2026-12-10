@@ -74,7 +74,7 @@ export default async function TeacherProfilePage({
   }
   type Load = { class_subject_id: string; class_group_id: string; class_name: string; unit_name: string; subject_name: string; subject_color: string | null; weekly: number; year: number; homeroom: boolean }
   const { year } = await getSelectedYear(tenant_id)
-  const [teacher, load, constraints] = await Promise.all([
+  const [teacher, load, constraints, linkedSubjects] = await Promise.all([
     db.one<{ id: string; name: string; active: boolean; max_weekly_lessons: number | null }>(
       'SELECT id, name, active, max_weekly_lessons FROM teachers WHERE id = $1 AND tenant_id = $2',
       [id, tenant_id],
@@ -100,6 +100,11 @@ export default async function TeacherProfilePage({
          FROM teacher_constraints
         WHERE teacher_id = $1 AND tenant_id = $2 AND active
         ORDER BY created_at DESC`,
+      [id, tenant_id],
+    ),
+    db.query<{ id: string; name: string; color: string | null }>(
+      `SELECT s.id, s.name, s.color FROM teacher_subjects ts JOIN subjects s ON s.id = ts.subject_id
+        WHERE ts.teacher_id = $1 AND ts.tenant_id = $2 ORDER BY s.name`,
       [id, tenant_id],
     ),
   ])
@@ -244,6 +249,35 @@ export default async function TeacherProfilePage({
                 </Link>
               </div>
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Disciplinas que leciona */}
+      <Card className="border border-border shadow-sm">
+        <CardContent className="pt-6 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-navy">Disciplinas que leciona</h2>
+              <p className="text-slate text-sm mt-0.5">
+                {linkedSubjects.length === 0 ? 'Nenhuma disciplina vinculada: este professor não aparece ao escolher o professor de uma turma.' : 'Só estas aparecem ao escolher o professor de uma turma.'}
+              </p>
+            </div>
+            {canEdit && (
+              <Link href={`/dashboard/cadastros?tipo=professores&editar=${teacher.id}`} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shrink-0 cursor-pointer')}>
+                <Pencil className="h-4 w-4" /> Editar
+              </Link>
+            )}
+          </div>
+          {linkedSubjects.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5">
+              {linkedSubjects.map((s) => (
+                <li key={s.id} className="chip gap-1.5 bg-white ring-1 ring-areia-escura">
+                  <i className="h-2.5 w-2.5 rounded-sm" style={{ background: s.color ?? '#5D6678' }} aria-hidden />
+                  {s.name}
+                </li>
+              ))}
+            </ul>
           )}
         </CardContent>
       </Card>

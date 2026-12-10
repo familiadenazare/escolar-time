@@ -1,21 +1,30 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { run } from '@/lib/db'
+import { run, tx } from '@/lib/db'
 import { editorAction, type ActionResult } from '@/lib/actions'
 
 export async function assignTeacher(classSubjectId: string, teacherId: string): Promise<ActionResult> {
   return editorAction(async (p) => {
-    await run(
-      p.id,
-      `INSERT INTO teaching_assignments (class_subject_id, teacher_id)
-       SELECT cs.id, $2 FROM class_subjects cs JOIN class_groups cg ON cg.id = cs.class_group_id
-        WHERE cs.id = $1 AND cg.tenant_id = $3
-       ON CONFLICT (class_subject_id) DO UPDATE SET teacher_id = EXCLUDED.teacher_id`,
-      [classSubjectId, teacherId, p.tenant_id],
-    )
+    await tx(p.id, async (q) => {
+      await q.query(
+        `INSERT INTO teaching_assignments (class_subject_id, teacher_id)
+         SELECT cs.id, $2 FROM class_subjects cs JOIN class_groups cg ON cg.id = cs.class_group_id
+          WHERE cs.id = $1 AND cg.tenant_id = $3
+         ON CONFLICT (class_subject_id) DO UPDATE SET teacher_id = EXCLUDED.teacher_id`,
+        [classSubjectId, teacherId, p.tenant_id],
+      )
+      // Quem dá a disciplina passa a constar como habilitado nela.
+      await q.query(
+        `INSERT INTO teacher_subjects (tenant_id, teacher_id, subject_id)
+         SELECT cg.tenant_id, $2, cs.subject_id FROM class_subjects cs JOIN class_groups cg ON cg.id = cs.class_group_id
+          WHERE cs.id = $1 AND cg.tenant_id = $3
+         ON CONFLICT DO NOTHING`,
+        [classSubjectId, teacherId, p.tenant_id],
+      )
+    })
     revalidatePath('/dashboard/assignments')
-      revalidatePath('/dashboard/cadastros')
+    revalidatePath('/dashboard/cadastros')
   })
 }
 
