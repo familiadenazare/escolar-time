@@ -262,9 +262,10 @@ export function Gerenciar({
         children
       ) : (
         <>
-          {/* Barra de ferramentas */}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="relative">
+          {/* Barra de ferramentas: filtros à esquerda (quebram entre si), ações fixas à direita */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <label className="relative min-w-[160px] flex-1 basis-48">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-cinza" />
               <input
                 type="search"
@@ -272,7 +273,7 @@ export function Gerenciar({
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={`Buscar ${entity.singular.toLowerCase()}…`}
                 aria-label="Buscar"
-                className="input min-h-9 w-56 pl-9"
+                className="input min-h-9 w-full pl-9"
               />
             </label>
             {hasFilter.unidade && (
@@ -280,12 +281,12 @@ export function Gerenciar({
                 aria-label="Unidade"
                 value={filters.unidade}
                 onChange={(e) => setParams({ unidade: e.target.value })}
-                className="input min-h-9 w-auto"
+                className="input min-h-9 w-44 shrink-0 truncate"
               >
                 <option value="">Todas as unidades</option>
                 {units.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
+                  <option key={u.id} value={u.id} title={u.name}>
+                    {u.name.split(' - ')[0]}
                   </option>
                 ))}
               </select>
@@ -295,7 +296,7 @@ export function Gerenciar({
                 aria-label="Segmento"
                 value={filters.segmento}
                 onChange={(e) => setParams({ segmento: e.target.value })}
-                className="input min-h-9 w-auto"
+                className="input min-h-9 w-44 shrink-0 truncate"
               >
                 <option value="">Todos os segmentos</option>
                 {segments.map((s) => (
@@ -310,7 +311,7 @@ export function Gerenciar({
                 aria-label="Turno"
                 value={filters.turno}
                 onChange={(e) => setParams({ turno: e.target.value })}
-                className="input min-h-9 w-auto"
+                className="input min-h-9 w-36 shrink-0"
               >
                 <option value="">Todos os turnos</option>
                 {SHIFTS.map(([v, l]) => (
@@ -324,7 +325,7 @@ export function Gerenciar({
               aria-label="Ordenar"
               value={filters.ordem || (tipo === 'segmentos' ? 'ordem' : 'az')}
               onChange={(e) => setParams({ ordem: e.target.value })}
-              className="input min-h-9 w-auto"
+              className="input min-h-9 w-40 shrink-0"
             >
               {tipo === 'segmentos' && <option value="ordem">Ordem do cadastro</option>}
               <option value="az">A → Z</option>
@@ -333,7 +334,7 @@ export function Gerenciar({
               {tipo !== 'unidades' && tipo !== 'segmentos' && <option value="pendencias">Pendências primeiro</option>}
             </select>
             {inactiveCount > 0 && (
-              <label className="flex items-center gap-1.5 text-xs text-cinza">
+              <label className="flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap text-cinza">
                 <input
                   type="checkbox"
                   className="h-4 w-4 accent-marinho"
@@ -343,7 +344,8 @@ export function Gerenciar({
                 mostrar {inactiveCount} inativ{entity.article === 'a' ? 'as' : 'os'}
               </label>
             )}
-            <div className="ml-auto flex items-center gap-2">
+            </div>
+            <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
               <div className="inline-flex overflow-hidden rounded-lg border border-areia-escura bg-white" role="group" aria-label="Visualização">
                 <button
                   className={cn('grid h-9 w-9 cursor-pointer place-items-center', view === 'cards' ? 'bg-marinho text-white' : 'text-cinza hover:bg-areia')}
@@ -363,12 +365,12 @@ export function Gerenciar({
                 </button>
               </div>
               {canEdit && tipo === 'grades' && (
-                <Link className="btn-gold min-h-9 px-3" href="/dashboard/grids/new">
+                <Link className="btn-gold min-h-9 px-3 whitespace-nowrap" href="/dashboard/grids/new">
                   <Plus className="h-4 w-4" /> Nova grade
                 </Link>
               )}
               {canEdit && tipo !== 'grades' && tipo !== 'atribuicoes' && (
-                <button className="btn-gold min-h-9 px-3" onClick={() => setParams({ novo: '1', editar: null })}>
+                <button className="btn-gold min-h-9 px-3 whitespace-nowrap" onClick={() => setParams({ novo: '1', editar: null })}>
                   <Plus className="h-4 w-4" /> {entity.article === 'a' ? 'Nova' : 'Novo'} {entity.singular.toLowerCase()}
                 </button>
               )}
