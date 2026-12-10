@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState, useSyncExternalStore, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ChevronDown, ChevronRight, Loader2, Pencil, Plus, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, ListChecks, Loader2, Pencil, Plus, Search, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -57,6 +57,17 @@ function setOpenState(next: Record<string, boolean>) {
 }
 
 // ─── Pendências ───────────────────────────────────────────────────────────────
+
+/** Quantos dos cinco passos da montagem a turma já tem (dados, grade, disciplinas, professores, regente). */
+function classSteps(c: MapaClass, segmentless: boolean): number {
+  let n = 0
+  if (!segmentless) n++
+  if (c.hasGrid) n++
+  if (c.subjects.length > 0) n++
+  if (c.subjects.length > 0 && c.subjects.every((s) => s.teacherId)) n++
+  if (c.homeroomId) n++
+  return n
+}
 
 function classIssues(c: MapaClass, segmentless: boolean): string[] {
   const out: string[] = []
@@ -258,10 +269,17 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
                         ) : (
                           <span className="chip bg-verde/10 text-verde">tudo atribuído</span>
                         )}
-                        {canEdit && !g.segmentless && (
-                          <button className="btn-ghost ml-auto min-h-8 px-2 text-xs" onClick={() => setDrawer({ kind: 'new-class', unitId: u.id, segmentId: g.key })}>
-                            <Plus className="h-4 w-4" /> turma
-                          </button>
+                        {!g.segmentless && (
+                          <span className="ml-auto flex items-center gap-1">
+                            <Link href={`/dashboard/cadastros/segmentos/${g.key}`} className="btn-ghost min-h-8 px-2 text-xs" title="Matriz curricular do segmento">
+                              <Table2 className="h-4 w-4" /> matriz
+                            </Link>
+                            {canEdit && (
+                              <button className="btn-ghost min-h-8 px-2 text-xs" onClick={() => setDrawer({ kind: 'new-class', unitId: u.id, segmentId: g.key })}>
+                                <Plus className="h-4 w-4" /> turma
+                              </button>
+                            )}
+                          </span>
                         )}
                       </div>
 
@@ -278,7 +296,9 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
                                   <button className="btn-ghost min-h-0 cursor-pointer px-1 py-1" onClick={() => toggle(cKey, 'class')} aria-expanded={cOpen} aria-label={cOpen ? 'Recolher' : 'Abrir'}>
                                     {cOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                                   </button>
-                                  <h4 className={cn('text-sm font-semibold text-marinho', hit(c.name) && 'bg-dourado-claro')}>{c.name}</h4>
+                                  <Link href={`/dashboard/cadastros/turmas/${c.id}`} className={cn('text-sm font-semibold text-marinho hover:underline', hit(c.name) && 'bg-dourado-claro')}>
+                                    {c.name}
+                                  </Link>
                                   <span className="text-xs text-cinza">
                                     {c.shift ? SHIFT[c.shift] ?? c.shift : 'sem turno'}
                                     {c.homeroomName && (
@@ -291,16 +311,24 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
                                   </span>
                                   <span className="chip">{weekly} aulas/sem</span>
                                   {c.hasGrid && <span className="chip bg-teal/10 text-teal">com grade</span>}
+                                  <span className={cn('chip', classSteps(c, g.segmentless) === 5 ? 'bg-verde/10 text-verde' : 'bg-areia-escura text-marinho')}>
+                                    {classSteps(c, g.segmentless)}/5 passos
+                                  </span>
                                   {issues.map((i) => (
                                     <span key={i} className="chip bg-dourado/20 text-dourado-escuro">
                                       {i}
                                     </span>
                                   ))}
-                                  {canEdit && (
-                                    <button className="btn-ghost ml-auto min-h-8 px-2 text-xs" onClick={() => setDrawer({ kind: 'edit-class', cls: c })}>
-                                      <Pencil className="h-4 w-4" /> editar
-                                    </button>
-                                  )}
+                                  <span className="ml-auto flex items-center gap-1">
+                                    <Link href={`/dashboard/cadastros/turmas/${c.id}`} className="btn-ghost min-h-8 px-2 text-xs" title="Montagem da turma: grade, disciplinas, professores e regente, passo a passo">
+                                      <ListChecks className="h-4 w-4" /> montar
+                                    </Link>
+                                    {canEdit && (
+                                      <button className="btn-ghost min-h-8 px-2 text-xs" onClick={() => setDrawer({ kind: 'edit-class', cls: c })}>
+                                        <Pencil className="h-4 w-4" /> editar
+                                      </button>
+                                    )}
+                                  </span>
                                 </div>
 
                                 {cOpen && (
@@ -338,7 +366,13 @@ export function Mapa({ data, year, years }: { data: MapaData; year: number; year
         >
           <ClassForm
             embedded
-            onDone={done}
+            onDone={(id) => {
+              if (drawer.kind === 'new-class' && id) {
+                router.push(`/dashboard/cadastros/turmas/${id}?passo=2`)
+                return
+              }
+              done()
+            }}
             onCancel={close}
             units={data.units}
             segments={data.segments}
@@ -592,11 +626,16 @@ function MobileMapa({
             {classIssues(cls.c, cls.segmentless).map((i) => (
               <span key={i} className="chip bg-dourado/20 text-dourado-escuro">{i}</span>
             ))}
-            {canEdit && (
-              <button className="btn-ghost ml-auto min-h-8 px-2 text-xs" onClick={() => setDrawer({ kind: 'edit-class', cls: cls.c })}>
-                <Pencil className="h-4 w-4" /> editar
-              </button>
-            )}
+            <span className="ml-auto flex items-center gap-1">
+              <Link href={`/dashboard/cadastros/turmas/${cls.c.id}`} className="btn-ghost min-h-8 px-2 text-xs">
+                <ListChecks className="h-4 w-4" /> montar
+              </Link>
+              {canEdit && (
+                <button className="btn-ghost min-h-8 px-2 text-xs" onClick={() => setDrawer({ kind: 'edit-class', cls: cls.c })}>
+                  <Pencil className="h-4 w-4" /> editar
+                </button>
+              )}
+            </span>
           </div>
           <ClassBlocks c={cls.c} canEdit={canEdit} hit={hit} setDrawer={setDrawer} flat />
         </div>

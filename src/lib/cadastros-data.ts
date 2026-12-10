@@ -152,6 +152,7 @@ export async function loadItems(tenantId: string, year: number, type: EntityType
         segment_ids: [s.id],
         shift: null,
         cols: { Sigla: s.code, Ordem: s.sort_order, Turmas: s.classes },
+        href: `/dashboard/cadastros/segmentos/${s.id}`,
         raw: { id: s.id, name: s.name, code: s.code, color: s.color, sort_order: s.sort_order },
       }))
 
@@ -212,6 +213,7 @@ export async function loadItems(tenantId: string, year: number, type: EntityType
           warn: warns.length ? warns.join(' · ') : null,
           unit_ids: [c.school_unit_id],
           segment_ids: c.segment_id ? [c.segment_id] : [],
+          href: `/dashboard/cadastros/turmas/${c.id}`,
           shift: c.shift,
           cols: {
             Unidade: c.unit_code,

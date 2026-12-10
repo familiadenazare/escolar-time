@@ -17,6 +17,7 @@ export function FormShell({ embedded, children }: { embedded?: boolean; children
 export type EmbeddedFormProps = {
   /** Dentro do painel lateral: sem cartão, e ao salvar/cancelar chama os callbacks em vez de navegar. */
   embedded?: boolean
-  onDone?: () => void
+  /** Ao salvar; recebe o id do registro (novo ou editado) quando o formulário o conhece. */
+  onDone?: (id?: string) => void
   onCancel?: () => void
 }

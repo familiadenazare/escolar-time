@@ -13,14 +13,14 @@ async function loadVigencias(tenantId: string) {
 }
 
 interface NewGridPageProps {
-  searchParams: Promise<{ vigencia?: string }>
+  searchParams: Promise<{ vigencia?: string; turma?: string }>
 }
 
 export default async function NewGridPage({ searchParams }: NewGridPageProps) {
   const editor = await getEditorProfile()
   if (!editor) redirect('/dashboard/grids')
 
-  const { vigencia } = await searchParams
+  const { vigencia, turma } = await searchParams
   const { year } = await getSelectedYear(editor.tenant_id)
   const [classGroups, vigencias] = await Promise.all([
     db.query<{ id: string; name: string; school_units: { id: string; name: string } }>(
@@ -45,6 +45,8 @@ export default async function NewGridPage({ searchParams }: NewGridPageProps) {
         classGroups={classGroups}
         vigencias={vigencias}
         defaultVigencia={vigencia ?? vigencias[0] ?? ''}
+        defaultClassGroupId={turma && classGroups.some((c) => c.id === turma) ? turma : undefined}
+        returnTo={turma ? `/dashboard/cadastros/turmas/${turma}?passo=2` : undefined}
       />
     </div>
   )

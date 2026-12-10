@@ -108,6 +108,10 @@ interface GridFormProps {
   vigencias?: string[]
   /** Vigência pré-preenchida numa grade nova (ex.: "Nova grade aqui" numa pasta). */
   defaultVigencia?: string
+  /** Turma pré-selecionada (vindo da montagem da turma). */
+  defaultClassGroupId?: string
+  /** Para onde voltar ao salvar ou cancelar (padrão: lista de grades). */
+  returnTo?: string
   initialData?: {
     id: string
     class_group_id: string | null
@@ -633,6 +637,8 @@ export function GridForm({
   classGroups,
   vigencias = [],
   defaultVigencia = '',
+  defaultClassGroupId,
+  returnTo = '/dashboard/grids',
   initialData,
 }: GridFormProps) {
   const router = useRouter()
@@ -647,7 +653,7 @@ export function GridForm({
   } = useForm<GridFormValues>({
     resolver: zodResolver(gridSchema),
     defaultValues: {
-      class_group_id: initialData?.class_group_id ?? '',
+      class_group_id: initialData?.class_group_id ?? defaultClassGroupId ?? '',
       name: initialData?.name ?? '',
       vigencia: initialData?.vigencia ?? defaultVigencia,
       shift: (initialData?.shift as GridFormValues['shift']) ?? undefined,
@@ -805,7 +811,7 @@ export function GridForm({
     }
 
     toast.success(isEditing ? 'Grade atualizada!' : 'Grade criada!')
-    router.push('/dashboard/grids')
+    router.push(returnTo)
   }
 
   // ── Class group options ──
@@ -1026,7 +1032,7 @@ export function GridForm({
         <Button
           type="button"
           variant="outline"
-          onClick={() => router.push('/dashboard/grids')}
+          onClick={() => router.push(returnTo)}
           className="cursor-pointer"
         >
           Cancelar

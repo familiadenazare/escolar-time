@@ -16,13 +16,14 @@ type FormData = {
   homeroom_teacher_id?: string
 }
 
-export async function createClass(data: FormData): Promise<ActionResult> {
-  return editorAction(async (p) => {
+export async function createClass(data: FormData): Promise<ActionResult & { id?: string }> {
+  let id: string | undefined
+  const r = await editorAction(async (p) => {
     await tx(p.id, async (q) => {
       await ensureAcademicYear(q, p.tenant_id, data.year)
-      await q.query(
+      const row = await q.one<{ id: string }>(
         `INSERT INTO class_groups (tenant_id, school_unit_id, name, shift, year, homeroom_teacher_id, segment_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
         [
           p.tenant_id,
           data.school_unit_id,
@@ -33,10 +34,12 @@ export async function createClass(data: FormData): Promise<ActionResult> {
           data.segment_id || null,
         ],
       )
+      id = row?.id
     })
     revalidatePath('/dashboard/classes')
     revalidatePath('/dashboard/cadastros')
   })
+  return r.success ? { ...r, id } : r
 }
 
 export async function updateClass(id: string, data: FormData): Promise<ActionResult> {

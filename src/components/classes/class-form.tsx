@@ -114,7 +114,9 @@ export function ClassForm({
     }
 
     toast.success(isEditing ? 'Turma atualizada!' : 'Turma criada!')
-    if (onDone) onDone()
+    const id = isEditing ? initialData.id : (result as { id?: string }).id
+    if (onDone) onDone(id)
+    else if (!isEditing && id) router.push(`/dashboard/cadastros/turmas/${id}?passo=2`)
     else router.push('/dashboard/cadastros?tipo=turmas')
   }
 
