@@ -4,8 +4,9 @@ import { requireProfile } from '@/lib/auth/session'
 import { loadDraft, loadDraftLessons, loadStudioData } from '@/lib/estudio-data'
 import { Estudio } from '@/components/estudio/estudio'
 
-export default async function EstudioDraftPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function EstudioDraftPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ turma?: string; segmento?: string }> }) {
   const { id } = await params
+  const { turma, segmento } = await searchParams
   const { tenant_id } = await requireProfile()
 
   const draft = await loadDraft(db, tenant_id, id)
@@ -30,6 +31,7 @@ export default async function EstudioDraftPage({ params }: { params: Promise<{ i
       }}
       data={data}
       initialLessons={lessons}
+      focus={{ classId: turma, segmentId: segmento }}
     />
   )
 }

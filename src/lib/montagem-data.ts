@@ -173,3 +173,57 @@ export async function loadSegmentMatrix(tenantId: string, segmentId: string, yea
   ])
   return { segment, rows, catalog, classes }
 }
+
+// ─── Montar horário: visão geral para escolher turma ou segmento ─────────────
+
+export type MontarClass = { id: string; name: string; unitName: string; segmentId: string | null; steps: number; weekly: number; gridLessons: number | null; noTeacher: number }
+export type MontarSegment = { id: string; name: string; color: string; classes: MontarClass[] }
+
+export async function loadMontarOverview(tenantId: string, year: number): Promise<{ segments: MontarSegment[]; unassigned: MontarClass[] }> {
+  const [segments, rows] = await Promise.all([
+    db.query<{ id: string; name: string; color: string }>(
+      'SELECT id, name, color FROM segments WHERE tenant_id = $1 AND active ORDER BY sort_order, name',
+      [tenantId],
+    ),
+    db.query<{
+      id: string
+      name: string
+      unitName: string
+      segmentId: string | null
+      hasHomeroom: boolean
+      subjects: number
+      noTeacher: number
+      weekly: number
+      gridLessons: number | null
+    }>(
+      `SELECT cg.id, cg.name, su.name AS "unitName", cg.segment_id AS "segmentId",
+              (cg.homeroom_teacher_id IS NOT NULL) AS "hasHomeroom",
+              (SELECT count(*) FROM class_subjects cs WHERE cs.class_group_id = cg.id)::int AS subjects,
+              (SELECT count(*) FROM class_subjects cs WHERE cs.class_group_id = cg.id
+                 AND NOT EXISTS (SELECT 1 FROM teaching_assignments ta WHERE ta.class_subject_id = cs.id))::int AS "noTeacher",
+              coalesce((SELECT sum(cs.weekly_lessons) FROM class_subjects cs WHERE cs.class_group_id = cg.id), 0)::int AS weekly,
+              (SELECT count(*)::int FROM time_slots s JOIN time_grids g ON g.id = s.time_grid_id
+                WHERE g.class_group_id = cg.id AND g.active AND s.type = 'LESSON'
+                  AND g.id = (SELECT g2.id FROM time_grids g2 WHERE g2.class_group_id = cg.id AND g2.active
+                              ORDER BY g2.vigencia DESC NULLS LAST LIMIT 1)) AS "gridLessons"
+         FROM class_groups cg JOIN school_units su ON su.id = cg.school_unit_id
+        WHERE cg.tenant_id = $1 AND cg.year = $2 AND cg.active
+        ORDER BY su.name, cg.name`,
+      [tenantId, year],
+    ),
+  ])
+  const toClass = (r: (typeof rows)[number]): MontarClass => {
+    let steps = 0
+    if (r.segmentId) steps++
+    if (r.gridLessons != null && r.gridLessons > 0) steps++
+    if (r.subjects > 0) steps++
+    if (r.subjects > 0 && r.noTeacher === 0) steps++
+    if (r.hasHomeroom) steps++
+    return { id: r.id, name: r.name, unitName: r.unitName, segmentId: r.segmentId, steps, weekly: r.weekly, gridLessons: r.gridLessons != null && r.gridLessons > 0 ? r.gridLessons : null, noTeacher: r.noTeacher }
+  }
+  const classes = rows.map(toClass)
+  return {
+    segments: segments.map((s) => ({ ...s, classes: classes.filter((c) => c.segmentId === s.id) })).filter((s) => s.classes.length > 0),
+    unassigned: classes.filter((c) => !c.segmentId),
+  }
+}

@@ -13,7 +13,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { ArrowLeft, Check, CloudOff, Columns2, Loader2, Redo2, Send, Undo2, Users, School, Wand2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, CloudOff, Columns2, Loader2, MousePointerClick, Redo2, Send, Undo2, Users, School, Wand2, X } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -70,7 +70,9 @@ const subscribeDesktop = (cb: () => void) => {
 const useIsDesktop = () =>
   useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => true)
 
-export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; data: StudioData; initialLessons: Lesson[] }) {
+export type Focus = { classId?: string; segmentId?: string }
+
+export function Estudio({ draft, data, initialLessons, focus: initialFocus }: { draft: DraftMeta; data: StudioData; initialLessons: Lesson[]; focus?: Focus }) {
   const router = useRouter()
   const isDesktop = useIsDesktop()
   const canEdit = useCanEdit() && !draft.deleted && isDesktop
@@ -88,7 +90,16 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
   // ── Visão ──
   const [view, setView] = useState<'class' | 'teacher' | 'both'>('class')
   const [selected, setSelected] = useState<string | null>(null)
-  const [classId, setClassId] = useState<string>(() => data.classes.find((c) => c.gridId)?.id ?? data.classes[0]?.id ?? '')
+  // Foco (vindo de "Montar horário"): só as turmas do segmento no seletor, com anterior/próxima.
+  const [focusSeg, setFocusSeg] = useState<string | null>(initialFocus?.segmentId && data.classes.some((c) => c.segmentId === initialFocus.segmentId) ? initialFocus.segmentId : null)
+  const focusClasses = useMemo(() => (focusSeg ? data.classes.filter((c) => c.segmentId === focusSeg) : data.classes), [data.classes, focusSeg])
+  const [classId, setClassId] = useState<string>(() => {
+    if (initialFocus?.classId && data.classes.some((c) => c.id === initialFocus.classId)) return initialFocus.classId
+    const pool = initialFocus?.segmentId ? data.classes.filter((c) => c.segmentId === initialFocus.segmentId) : data.classes
+    return pool.find((c) => c.gridId)?.id ?? pool[0]?.id ?? data.classes[0]?.id ?? ''
+  })
+  // Disciplina "armada" por clique na paleta: o próximo clique numa célula a coloca.
+  const [armed, setArmed] = useState<string | null>(null)
   const teachers = useMemo(() => {
     const m = new Map<string, string>()
     for (const a of data.assignments) m.set(a.teacherId, a.teacherName)
@@ -133,21 +144,32 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
     return m
   }, [problems])
 
-  // Veredito de cada célula visível enquanto se arrasta.
+  // O que está "na mão": arrastando, armado por clique ou a aula selecionada.
+  const intent = useMemo((): DragItem | null => {
+    if (active) return active
+    if (armed) return { assignmentId: armed }
+    if (selected) {
+      const l = lessons.find((x) => x.id === selected)
+      if (l) return { assignmentId: l.assignmentId, lessonId: l.id }
+    }
+    return null
+  }, [active, armed, selected, lessons])
+
+  // Veredito de cada célula visível para o que está na mão.
   const verdicts = useMemo(() => {
-    if (!active) return null
+    if (!intent) return null
     const m = new Map<string, CellVerdict>()
-    const a = idx.assignmentById.get(active.assignmentId)
+    const a = idx.assignmentById.get(intent.assignmentId)
     if (!a) return m
     const target = idx.classById.get(a.classId)
     if (!target) return m
     for (const s of target.slots) {
       if (s.type !== 'LESSON') continue
       const cell = { classId: target.id, day: s.day, order: s.order }
-      m.set(cellKey(cell), cellVerdict(lessons, idx, active, cell))
+      m.set(cellKey(cell), cellVerdict(lessons, idx, intent, cell))
     }
     return m
-  }, [active, lessons, idx])
+  }, [intent, lessons, idx])
 
   // ── Aplicar uma operação (com histórico) ──
   const apply = useCallback(
@@ -188,6 +210,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
   const select = useCallback(
     (id: string | null) => {
       setSelected(id)
+      if (id) setArmed(null)
       if (!id) return
       const l = lessons.find((x) => x.id === id)
       const a = l ? idx.assignmentById.get(l.assignmentId) : null
@@ -212,6 +235,10 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
           e.preventDefault()
           redo()
         }
+        return
+      }
+      if (e.key === 'Escape' && armed) {
+        setArmed(null)
         return
       }
       if (!selected) return
@@ -249,7 +276,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canEdit, undo, redo, selected, lessons, idx, apply])
+  }, [canEdit, undo, redo, selected, armed, lessons, idx, apply])
 
   // ── Autosave ──
   // O que está na tela, lido fora da renderização (a gravação é assíncrona).
@@ -333,6 +360,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
   function onDragStart(e: DragStartEvent) {
     const d = e.active.data.current as { kind: 'palette' | 'lesson'; assignmentId: string; lessonId?: string } | undefined
     if (!d) return
+    setArmed(null)
     setActive({ assignmentId: d.assignmentId, lessonId: d.lessonId })
   }
   function onDragEnd(e: DragEndEvent) {
@@ -460,6 +488,42 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
               ? 'Aguarde a conferência do motor.'
               : undefined
 
+  // Montar por clique: disciplina armada + célula = colocar; aula selecionada + célula = mover/trocar.
+  function onCellClick(day: number, order: number, cellClassId: string | null) {
+    if (armed) {
+      const a = idx.assignmentById.get(armed)
+      if (!a) return
+      const cell: CellRef = { classId: cellClassId ?? a.classId, day, order }
+      const r = placeLesson(lessons, idx, armed, cell)
+      apply(r)
+      // Continua armada enquanto faltar aula dessa disciplina; senão solta.
+      if (r.ok && placedCount(r.lessons, armed) >= a.weekly) setArmed(null)
+      return
+    }
+    if (selected) {
+      const l = lessons.find((x) => x.id === selected)
+      if (!l) return
+      apply(moveLesson(lessons, idx, l.id, { day, order }))
+      setSelected(null)
+    }
+  }
+  function onLessonClick(lessonId: string, cell: CellRef) {
+    if (armed) {
+      onCellClick(cell.day, cell.order, cell.classId)
+      return
+    }
+    if (selected && selected !== lessonId) {
+      const l = lessons.find((x) => x.id === selected)
+      const a = l ? idx.assignmentById.get(l.assignmentId) : null
+      if (l && a && a.classId === cell.classId) {
+        apply(moveLesson(lessons, idx, l.id, { day: cell.day, order: cell.order }))
+        setSelected(null)
+        return
+      }
+    }
+    select(selected === lessonId ? null : lessonId)
+  }
+
   const handlers = {
     canEdit,
     verdicts,
@@ -469,17 +533,41 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
     onRemove: (id: string) => apply(removeLesson(lessons, idx, id)),
     selected,
     onSelect: select,
+    onCellClick,
+    onLessonClick,
+  }
+  const armedAssignment = armed ? idx.assignmentById.get(armed) : null
+  const selectedAssignment = selected ? idx.assignmentById.get(lessons.find((l) => l.id === selected)?.assignmentId ?? '') : null
+
+  // Turma anterior / próxima dentro do foco (ou de todas).
+  const orderedClasses = useMemo(() => {
+    const pool = focusClasses.length ? focusClasses : data.classes
+    return [...pool].sort((a, b) => a.unitName.localeCompare(b.unitName, 'pt-BR') || (a.segmentName ?? '').localeCompare(b.segmentName ?? '', 'pt-BR') || a.name.localeCompare(b.name, 'pt-BR'))
+  }, [focusClasses, data.classes])
+  const classPos = orderedClasses.findIndex((c) => c.id === classId)
+  function goClass(delta: number) {
+    const next = orderedClasses[classPos + delta]
+    if (next) {
+      setClassId(next.id)
+      setSelected(null)
+      setArmed(null)
+    }
+  }
+  const classProgress = (id: string) => {
+    const total = data.assignments.filter((a) => a.classId === id).reduce((n, a) => n + a.weekly, 0)
+    const placed = lessons.filter((l) => idx.assignmentById.get(l.assignmentId)?.classId === id).length
+    return total ? `${placed}/${total}` : '—'
   }
 
   // Turmas agrupadas por unidade/segmento para o seletor.
   const classGroups = useMemo(() => {
     const m = new Map<string, StudioClass[]>()
-    for (const c of data.classes) {
+    for (const c of focusClasses) {
       const k = `${c.unitName}${c.segmentName ? ` · ${c.segmentName}` : ''}`
       m.set(k, [...(m.get(k) ?? []), c])
     }
     return [...m.entries()]
-  }, [data.classes])
+  }, [focusClasses])
 
   const currentLessons = useMemo(() => {
     if (view !== 'teacher') {
@@ -572,18 +660,34 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
               </button>
             </div>
             {view !== 'teacher' && (
-              <select value={classId} onChange={(e) => setClassId(e.target.value)} className="input min-h-9 w-auto max-w-[260px] py-1 text-sm" aria-label="Turma">
-                {classGroups.map(([label, list]) => (
-                  <optgroup key={label} label={label}>
-                    {list.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.gridId ? '' : ' (sem grade)'}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+              <span className="flex items-center gap-1">
+                <button type="button" className="btn-ghost min-h-9 px-1.5" onClick={() => goClass(-1)} disabled={classPos <= 0} title="Turma anterior" aria-label="Turma anterior">
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <select value={classId} onChange={(e) => { setClassId(e.target.value); setSelected(null); setArmed(null) }} className="input min-h-9 w-auto max-w-[280px] py-1 text-sm" aria-label="Turma">
+                  {classGroups.map(([label, list]) => (
+                    <optgroup key={label} label={label}>
+                      {list.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} · {classProgress(c.id)}
+                          {c.gridId ? '' : ' (sem grade)'}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button type="button" className="btn-ghost min-h-9 px-1.5" onClick={() => goClass(1)} disabled={classPos < 0 || classPos >= orderedClasses.length - 1} title="Próxima turma" aria-label="Próxima turma">
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                {focusSeg && (
+                  <span className="chip gap-1 bg-marinho/10 text-marinho">
+                    foco: {data.classes.find((c) => c.segmentId === focusSeg)?.segmentName}
+                    <button type="button" onClick={() => setFocusSeg(null)} aria-label="Ver todas as turmas" title="Ver todas as turmas" className="rounded-full hover:bg-marinho/15">
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                )}
+              </span>
             )}
             {view !== 'class' && (
               <select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} className="input min-h-9 w-auto max-w-[260px] py-1 text-sm" aria-label="Professor">
@@ -596,8 +700,18 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
               <b className="text-marinho">{currentLessons.placed}</b> de {currentLessons.total} aulas colocadas
             </span>
             {canEdit && (
-              <span className="ml-auto hidden text-[11px] text-cinza md:inline" title="Com uma aula selecionada (clique): setas movem, Delete devolve à paleta, F fixa">
-                Arraste da paleta para a grade · solte sobre uma aula para trocar · clique e use as setas, Delete ou F
+              <span className={cn('ml-auto hidden items-center gap-1.5 text-[11px] md:flex', armedAssignment || selectedAssignment ? 'rounded-md bg-marinho px-2 py-1 font-medium text-white' : 'text-cinza')}>
+                {armedAssignment ? (
+                  <>
+                    <MousePointerClick className="h-3.5 w-3.5" /> Agora clique numa célula verde para colocar {armedAssignment.subjectName} (Esc cancela)
+                  </>
+                ) : selectedAssignment ? (
+                  <>
+                    <MousePointerClick className="h-3.5 w-3.5" /> {selectedAssignment.subjectName} selecionada: clique noutra célula para mover ou trocar · setas · Delete · F fixa · Esc
+                  </>
+                ) : (
+                  'Clique numa disciplina e depois na célula, ou arraste · solte sobre uma aula para trocar'
+                )}
               </span>
             )}
           </div>
@@ -621,6 +735,11 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
             unassigned={paletteUnassigned}
             canEdit={canEdit}
             dragging={!!active?.lessonId}
+            armed={armed}
+            onArm={(id) => {
+              setArmed(id)
+              if (id) setSelected(null)
+            }}
           />
 
           <div className="min-w-0">
@@ -634,7 +753,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
             {view !== 'class' && (
               <TeacherGrid teacherId={teacherId} classes={teacherClasses} lessons={lessons} idx={idx} h={handlers} draggingClassId={activeAssignment?.classId ?? null} />
             )}
-            {active && (
+            {intent && (
               <p className="mt-2 text-[11px] text-cinza">
                 <span className="mr-2 inline-block size-2.5 rounded-sm bg-verde/40 ring-1 ring-verde" /> livre
                 <span className="mr-2 ml-3 inline-block size-2.5 rounded-sm ring-1 ring-marinho" /> troca

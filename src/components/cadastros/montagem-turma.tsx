@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Check, Circle, Copy, Pencil, PencilRuler, Plus, Trash2, Wand2 } from 'lucide-react'
+import { ArrowRight, Check, Circle, Copy, Pencil, PencilRuler, Plus, Trash2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -85,10 +85,7 @@ export function MontagemTurma({
   return (
     <div className="space-y-5">
       <div>
-        <Link href="/dashboard/cadastros" className="inline-flex items-center gap-1 text-sm text-cinza hover:text-marinho">
-          <ArrowLeft className="h-4 w-4" /> Mapa de cadastros
-        </Link>
-        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="page-title flex items-center gap-3">
               <span className="inline-block h-7 w-1.5 rounded-full" style={{ background: cls.segmentColor ?? '#212F5C' }} />
