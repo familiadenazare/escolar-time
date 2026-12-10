@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   FolderTree,
   CalendarDays,
+  PencilRuler,
   LogOut,
   UserCog,
   History,
@@ -27,16 +28,21 @@ type NavGroup = { title: string | null; items: NavItem[]; adminOnly?: boolean }
 // Mesmo desenho do menu da Preceptoria; as entradas ficam agrupadas por assunto.
 const NAV_GROUPS: NavGroup[] = [
   { title: null, items: [{ label: 'Visão geral', href: '/dashboard', icon: LayoutDashboard }] },
+  // O menu segue a ordem do trabalho: cadastrar, montar o horário, publicar e acompanhar.
   {
-    title: 'Cadastros',
-    items: [{ label: 'Cadastros e Atribuições', href: '/dashboard/cadastros', icon: FolderTree }],
+    title: '1 · Cadastros',
+    items: [{ label: 'Mapa e turmas', href: '/dashboard/cadastros', icon: FolderTree }],
   },
   {
-    title: 'Horários',
-    items: [{ label: 'Horários', href: '/dashboard/schedules', icon: CalendarDays }],
+    title: '2 · Montar',
+    items: [{ label: 'Montar horário', href: '/dashboard/montar', icon: PencilRuler, editorOnly: true }],
   },
   {
-    title: 'Diários',
+    title: '3 · Horários',
+    items: [{ label: 'Horários e Estúdio', href: '/dashboard/schedules', icon: CalendarDays }],
+  },
+  {
+    title: '4 · Diários',
     items: [{ label: 'Verificação de diários', href: '/dashboard/diaries', icon: NotebookPen }],
   },
   {

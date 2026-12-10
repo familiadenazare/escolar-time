@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Check, Plus, Trash2, Wand2 } from 'lucide-react'
+import { Check, Plus, Trash2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -35,10 +35,7 @@ export function MatrizSegmento({ data, year }: { data: SegmentMatrixData; year: 
   return (
     <div className="max-w-4xl space-y-6">
       <div>
-        <Link href="/dashboard/cadastros?tipo=segmentos" className="inline-flex items-center gap-1 text-sm text-cinza hover:text-marinho">
-          <ArrowLeft className="h-4 w-4" /> Segmentos
-        </Link>
-        <h1 className="page-title mt-1 flex items-center gap-3">
+        <h1 className="page-title flex items-center gap-3">
           <span className="inline-block h-6 w-1.5 rounded-full" style={{ background: data.segment.color }} />
           Matriz curricular · {data.segment.name}
         </h1>

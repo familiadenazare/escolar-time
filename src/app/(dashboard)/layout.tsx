@@ -4,6 +4,7 @@ import { getSessionProfile } from '@/lib/auth/session'
 import { getSelectedYear, YEAR_STATUS_LABELS } from '@/lib/academic-year'
 import { Sidebar } from '@/components/layout/sidebar'
 import { CanEditProvider } from '@/components/auth/can-edit'
+import { Breadcrumbs } from '@/components/layout/breadcrumbs'
 import { canEdit } from '@/lib/auth/roles'
 
 export default async function DashboardLayout({
@@ -47,6 +48,7 @@ export default async function DashboardLayout({
                 </Link>
               </div>
             )}
+            <Breadcrumbs />
             {/* Trocar o ano remonta a página: listas carregadas no navegador não ficam do ano anterior. */}
             <div key={selected.year}>{children}</div>
           </div>

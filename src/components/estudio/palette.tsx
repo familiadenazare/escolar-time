@@ -16,6 +16,8 @@ export function Palette({
   canEdit,
   dragging,
   compact,
+  armed,
+  onArm,
 }: {
   title: string
   items: PaletteItem[]
@@ -24,6 +26,9 @@ export function Palette({
   /** Está arrastando uma aula da grade: a paleta vira destino para devolvê-la. */
   dragging: boolean
   compact?: boolean
+  /** Disciplina "armada" por clique: o próximo clique numa célula a coloca. */
+  armed?: string | null
+  onArm?: (assignmentId: string | null) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: 'palette', data: { kind: 'palette' }, disabled: !dragging })
   const total = items.reduce((n, i) => n + i.a.weekly, 0)
@@ -60,7 +65,7 @@ export function Palette({
 
       <ul className={cn('flex gap-1.5', compact ? 'flex-row flex-wrap' : 'flex-col')}>
         {items.map((it) => (
-          <PaletteChip key={it.a.id} item={it} canEdit={canEdit} compact={compact} />
+          <PaletteChip key={it.a.id} item={it} canEdit={canEdit} compact={compact} armed={armed === it.a.id} onArm={onArm} />
         ))}
         {unassigned.map((u) => (
           <li
@@ -80,7 +85,7 @@ export function Palette({
   )
 }
 
-function PaletteChip({ item, canEdit, compact }: { item: PaletteItem; canEdit: boolean; compact?: boolean }) {
+function PaletteChip({ item, canEdit, compact, armed, onArm }: { item: PaletteItem; canEdit: boolean; compact?: boolean; armed: boolean; onArm?: (id: string | null) => void }) {
   const { a, placed, subtitle } = item
   const remaining = a.weekly - placed
   const done = remaining <= 0
@@ -95,15 +100,20 @@ function PaletteChip({ item, canEdit, compact }: { item: PaletteItem; canEdit: b
       ref={setNodeRef}
       {...attributes}
       {...listeners}
+      onClick={() => {
+        if (!canEdit || done || !onArm) return
+        onArm(armed ? null : a.id)
+      }}
       className={cn(
         'flex items-center gap-2 rounded-md border-l-[3px] px-2 py-1.5 text-xs outline-none transition',
         compact ? 'min-w-[150px]' : 'w-full',
         done ? 'opacity-55' : canEdit && 'cursor-grab active:cursor-grabbing hover:shadow-md focus-visible:ring-2 focus-visible:ring-marinho',
         isDragging && 'opacity-40',
-        over && 'ring-2 ring-vermelho'
+        over && 'ring-2 ring-vermelho',
+        armed && 'ring-2 ring-marinho ring-offset-1 shadow-md'
       )}
       style={{ background: tint(a.subjectColor, 0.18), borderLeftColor: a.subjectColor ?? '#212F5C' }}
-      title={done ? `${a.subjectName}: todas as ${a.weekly} aulas colocadas` : `Arraste para a grade — faltam ${remaining}`}
+      title={done ? `${a.subjectName}: todas as ${a.weekly} aulas colocadas` : armed ? 'Clique numa célula da grade para colocar (Esc cancela)' : `Arraste para a grade ou clique e depois clique na célula — faltam ${remaining}`}
     >
       {!done && canEdit ? <GripVertical className="h-3.5 w-3.5 shrink-0 text-marinho/40" /> : <CheckCircle2 className={cn('h-3.5 w-3.5 shrink-0', over ? 'text-vermelho' : 'text-verde')} />}
       <span className="min-w-0 flex-1">
