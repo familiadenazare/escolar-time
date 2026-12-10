@@ -49,6 +49,9 @@ interface ClassFormProps extends EmbeddedFormProps {
   years: number[]
   /** Ano letivo sugerido: o que está aberto no menu (nova turma) ou o da turma. */
   defaultYear: number
+  /** Turma nova criada de dentro do Mapa: unidade e segmento já escolhidos. */
+  defaultUnitId?: string
+  defaultSegmentId?: string
   initialData?: {
     id: string
     name: string
@@ -73,6 +76,8 @@ export function ClassForm({
   segments,
   years,
   defaultYear,
+  defaultUnitId,
+  defaultSegmentId,
   initialData,
   embedded,
   onDone,
@@ -89,11 +94,11 @@ export function ClassForm({
   } = useForm<ClassFormValues>({
     resolver: zodResolver(classSchema),
     defaultValues: {
-      school_unit_id: initialData?.school_unit_id ?? '',
+      school_unit_id: initialData?.school_unit_id ?? defaultUnitId ?? '',
       name: initialData?.name ?? '',
       shift: (initialData?.shift as ClassFormValues['shift']) ?? undefined,
       year: initialData?.year ?? defaultYear,
-      segment_id: initialData?.segment_id ?? '',
+      segment_id: initialData?.segment_id ?? defaultSegmentId ?? '',
       homeroom_teacher_id: initialData?.homeroom_teacher_id ?? '',
     },
   })

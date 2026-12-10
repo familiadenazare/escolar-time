@@ -16,7 +16,7 @@ function Kpi({ label, value, sub }: { label: string; value: number; sub?: string
 
 const ACTIONS = [
   { href: '/dashboard/cadastros?tipo=turmas', title: 'Turmas', text: 'Turmas do ano por unidade e segmento.' },
-  { href: '/dashboard/cadastros?aba=atribuicoes', title: 'Atribuições', text: 'Professor de cada disciplina em cada turma.' },
+  { href: '/dashboard/cadastros', title: 'Mapa de cadastros', text: 'Unidades, segmentos, turmas e quem dá aula de quê.' },
   { href: '/dashboard/schedules', title: 'Horários gerados', text: 'Horários do ano e o horário de referência.' },
   { href: '/dashboard/diaries', title: 'Verificação de diários', text: 'Conferência mês a mês dos diários.' },
 ]

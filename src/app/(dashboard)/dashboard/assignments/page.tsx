@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 
-// Endereço antigo: o cadastro agora fica em Cadastros e Atribuições.
+// Atribuições agora são feitas no Mapa de Cadastros e Atribuições.
 export default function Page() {
-  redirect('/dashboard/cadastros?aba=atribuicoes')
+  redirect('/dashboard/cadastros')
 }

@@ -1,49 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { db, run } from '@/lib/db'
+import { run } from '@/lib/db'
 import { editorAction, type ActionResult } from '@/lib/actions'
-import { getSessionProfile } from '@/lib/auth/session'
-import { listActiveSubjects, listActiveTeachers } from '@/lib/queries'
-import { getSelectedYear } from '@/lib/academic-year'
-
-/**
- * Leitura da tela de Atribuições (antes feita direto do navegador no Supabase):
- * turmas da unidade com disciplinas e professor de cada uma, e as listas de
- * professores e disciplinas ativos.
- */
-export async function loadAssignmentsData(unitId: string) {
-  const profile = await getSessionProfile()
-  if (!profile) return { groups: [], teachers: [], subjects: [] }
-  // Turmas do ano letivo aberto no menu.
-  const { year } = await getSelectedYear(profile.tenant_id)
-
-  const [groups, teachers, subjects] = await Promise.all([
-    db.query(
-      `SELECT cg.id, cg.name, cg.shift, cg.year,
-              coalesce((
-                SELECT json_agg(json_build_object(
-                  'id', cs.id, 'weekly_lessons', cs.weekly_lessons, 'allow_double_lesson', cs.allow_double_lesson,
-                  'subjects', json_build_object('id', s.id, 'name', s.name, 'code', s.code, 'color', s.color),
-                  'teaching_assignments', coalesce((
-                    SELECT json_agg(json_build_object(
-                      'id', ta.id, 'teacher_id', ta.teacher_id,
-                      'teachers', json_build_object('id', t.id, 'name', t.name)))
-                      FROM teaching_assignments ta JOIN teachers t ON t.id = ta.teacher_id
-                     WHERE ta.class_subject_id = cs.id), '[]')))
-                  FROM class_subjects cs JOIN subjects s ON s.id = cs.subject_id
-                 WHERE cs.class_group_id = cg.id), '[]') AS class_subjects
-         FROM class_groups cg
-        WHERE cg.school_unit_id = $1 AND cg.tenant_id = $2 AND cg.year = $3
-        ORDER BY cg.name`,
-      [unitId, profile.tenant_id, year],
-    ),
-    listActiveTeachers(profile.tenant_id),
-    listActiveSubjects(profile.tenant_id),
-  ])
-
-  return { groups, teachers, subjects }
-}
 
 export async function assignTeacher(classSubjectId: string, teacherId: string): Promise<ActionResult> {
   return editorAction(async (p) => {
@@ -56,6 +15,7 @@ export async function assignTeacher(classSubjectId: string, teacherId: string): 
       [classSubjectId, teacherId, p.tenant_id],
     )
     revalidatePath('/dashboard/assignments')
+      revalidatePath('/dashboard/cadastros')
   })
 }
 
@@ -70,6 +30,7 @@ export async function removeAssignment(classSubjectId: string): Promise<ActionRe
         [classSubjectId, p.tenant_id],
       )
       revalidatePath('/dashboard/assignments')
+      revalidatePath('/dashboard/cadastros')
     },
     { foreignKey: 'Esta atribuição é usada em horários gerados e não pode ser removida.' },
   )
@@ -90,6 +51,7 @@ export async function addSubjectToClass(
         [classGroupId, subjectId, weeklyLessons, allowDoubleLesson, p.tenant_id],
       )
       revalidatePath('/dashboard/assignments')
+      revalidatePath('/dashboard/cadastros')
     },
     { unique: 'Esta disciplina já está na turma.' },
   )
@@ -105,7 +67,41 @@ export async function removeSubjectFromClass(classSubjectId: string): Promise<Ac
         [classSubjectId, p.tenant_id],
       )
       revalidatePath('/dashboard/assignments')
+      revalidatePath('/dashboard/cadastros')
     },
     { foreignKey: 'Esta disciplina é usada em horários gerados e não pode ser removida da turma.' },
   )
+}
+
+/** Aulas por semana e aula dupla de uma disciplina da turma. */
+export async function updateClassSubject(
+  classSubjectId: string,
+  weeklyLessons: number,
+  allowDoubleLesson: boolean,
+): Promise<ActionResult> {
+  if (!Number.isInteger(weeklyLessons) || weeklyLessons < 1 || weeklyLessons > 40) {
+    return { success: false, error: 'Informe de 1 a 40 aulas por semana.' }
+  }
+  return editorAction(async (p) => {
+    await run(
+      p.id,
+      `UPDATE class_subjects cs SET weekly_lessons = $2, allow_double_lesson = $3
+         FROM class_groups cg
+        WHERE cs.id = $1 AND cg.id = cs.class_group_id AND cg.tenant_id = $4`,
+      [classSubjectId, weeklyLessons, allowDoubleLesson, p.tenant_id],
+    )
+    revalidatePath('/dashboard/cadastros')
+  })
+}
+
+/** Professora regente da turma; null = nenhuma. */
+export async function setHomeroomTeacher(classGroupId: string, teacherId: string | null): Promise<ActionResult> {
+  return editorAction(async (p) => {
+    await run(
+      p.id,
+      'UPDATE class_groups SET homeroom_teacher_id = $2 WHERE id = $1 AND tenant_id = $3',
+      [classGroupId, teacherId, p.tenant_id],
+    )
+    revalidatePath('/dashboard/cadastros')
+  })
 }
