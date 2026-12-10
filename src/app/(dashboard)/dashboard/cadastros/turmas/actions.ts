@@ -94,3 +94,26 @@ export async function setGroupKey(classSubjectId: string, groupKey: string | nul
     revalidate(rows[0]?.class_group_id)
   })
 }
+
+/** Copia as disciplinas (com carga e aula dupla) de outra turma; só acrescenta o que falta. */
+export async function copySubjectsFromClass(targetClassId: string, sourceClassId: string): Promise<ActionResult & { added?: number }> {
+  let added = 0
+  const r = await editorAction(async (p) => {
+    const rows = await tx(p.id, (q) =>
+      q.query<{ id: string }>(
+        `INSERT INTO class_subjects (class_group_id, subject_id, weekly_lessons, allow_double_lesson)
+         SELECT t.id, cs.subject_id, cs.weekly_lessons, cs.allow_double_lesson
+           FROM class_groups t
+           JOIN class_groups src ON src.id = $2 AND src.tenant_id = t.tenant_id
+           JOIN class_subjects cs ON cs.class_group_id = src.id
+          WHERE t.id = $1 AND t.tenant_id = $3
+            AND NOT EXISTS (SELECT 1 FROM class_subjects x WHERE x.class_group_id = t.id AND x.subject_id = cs.subject_id)
+         RETURNING id`,
+        [targetClassId, sourceClassId, p.tenant_id],
+      ),
+    )
+    added = rows.length
+    revalidate(targetClassId)
+  })
+  return r.success ? { ...r, added } : r
+}

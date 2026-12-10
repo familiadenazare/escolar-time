@@ -52,6 +52,8 @@ export type MontagemData = {
   matrix: { subjectId: string; name: string; weekly: number; allowDouble: boolean }[]
   /** Turmas do mesmo segmento e ano com grade: fonte para "copiar grade de". */
   siblings: { classId: string; className: string; gridId: string; gridName: string; vigencia: string | null; lessons: number }[]
+  /** Outras turmas do ano com as disciplinas delas: fonte para "copiar disciplinas de". */
+  others: { id: string; name: string; unitName: string; segmentName: string | null; subjects: { subjectId: string; weekly: number; allowDouble: boolean }[] }[]
   /** Rascunhos e horários do ano (para o passo final). */
   schedules: { drafts: number; completed: number }
 }
@@ -70,7 +72,7 @@ export async function loadMontagem(tenantId: string, classId: string): Promise<M
   )
   if (!cls) return null
 
-  const [grids, subjects, teachers, catalog, matrix, siblings, sched] = await Promise.all([
+  const [grids, subjects, teachers, catalog, matrix, siblings, sched, others] = await Promise.all([
     db.query<MontagemGrid>(
       `SELECT g.id, g.name, g.vigencia, g.active, g.days_of_week AS days,
               (SELECT count(*) FROM time_slots s WHERE s.time_grid_id = g.id AND s.type = 'LESSON')::int AS lessons,
@@ -130,9 +132,21 @@ export async function loadMontagem(tenantId: string, classId: string): Promise<M
          FROM generated_schedules WHERE tenant_id = $1 AND academic_year = $2 AND deleted_at IS NULL`,
       [tenantId, cls.year],
     ),
+    db.query<MontagemData['others'][number]>(
+      `SELECT cg.id, cg.name, su.name AS "unitName", sg.name AS "segmentName",
+              coalesce((SELECT json_agg(json_build_object('subjectId', cs.subject_id, 'weekly', cs.weekly_lessons, 'allowDouble', cs.allow_double_lesson))
+                          FROM class_subjects cs WHERE cs.class_group_id = cg.id), '[]') AS subjects
+         FROM class_groups cg
+         JOIN school_units su ON su.id = cg.school_unit_id
+         LEFT JOIN segments sg ON sg.id = cg.segment_id
+        WHERE cg.tenant_id = $1 AND cg.year = $2 AND cg.active AND cg.id <> $3
+          AND EXISTS (SELECT 1 FROM class_subjects cs WHERE cs.class_group_id = cg.id)
+        ORDER BY (cg.segment_id IS NOT DISTINCT FROM $4::uuid) DESC, su.name, cg.name`,
+      [tenantId, cls.year, classId, cls.segmentId],
+    ),
   ])
 
-  return { cls, grids, subjects, teachers, catalog, matrix, siblings, schedules: sched ?? { drafts: 0, completed: 0 } }
+  return { cls, grids, subjects, teachers, catalog, matrix, siblings, schedules: sched ?? { drafts: 0, completed: 0 }, others }
 }
 
 export type SegmentMatrixData = {
