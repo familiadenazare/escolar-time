@@ -172,6 +172,18 @@ export function Gerenciar({
     return list
   }, [items, filters, q, tipo])
 
+
+  // Turmas agrupadas por segmento (na ordem dos segmentos); os demais tipos, numa lista só.
+  const groups = useMemo(() => {
+    if (tipo !== 'turmas') return [{ key: 'all', label: null as string | null, color: null as string | null, items: filtered }]
+    const out = segments
+      .map((sg) => ({ key: sg.id, label: sg.name as string | null, color: sg.color as string | null, items: filtered.filter((it) => it.segment_ids[0] === sg.id) }))
+      .filter((g) => g.items.length > 0)
+    const none = filtered.filter((it) => !it.segment_ids[0] || !segments.some((sg) => sg.id === it.segment_ids[0]))
+    if (none.length) out.push({ key: 'none', label: 'Sem segmento', color: '#B7791F', items: none })
+    return out
+  }, [tipo, filtered, segments])
+
   function toggle(it: Item) {
     if (tipo === 'anos') return
     setBusyId(it.id)
@@ -373,8 +385,12 @@ export function Gerenciar({
                 : 'Nada encontrado com esses filtros.'}
             </div>
           ) : view === 'cards' ? (
+            <div className="space-y-6">
+              {groups.map((grp) => (
+                <section key={grp.key} className="space-y-2.5">
+                  {grp.label && <GroupHeader label={grp.label} color={grp.color} count={grp.items.length} />}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {filtered.map((it) => (
+              {grp.items.map((it) => (
                 <article
                   key={it.id}
                   className={cn('card flex flex-col gap-2 border-t-4 p-3.5', !it.active && 'opacity-55')}
@@ -439,6 +455,9 @@ export function Gerenciar({
                 </article>
               ))}
             </div>
+                </section>
+              ))}
+            </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-areia-escura bg-white">
               <table className="tabela tabela-compacta">
@@ -453,7 +472,15 @@ export function Gerenciar({
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((it) => (
+                  {groups.map((grp) => [
+                    grp.label ? (
+                      <tr key={`h-${grp.key}`}>
+                        <td colSpan={columns.length + 3} className="bg-areia/70 py-1.5">
+                          <GroupHeader label={grp.label} color={grp.color} count={grp.items.length} small />
+                        </td>
+                      </tr>
+                    ) : null,
+                    ...grp.items.map((it) => (
                     <tr key={it.id} className={cn(!it.active && 'opacity-55')}>
                       <td>
                         <span className="flex items-center gap-2">
@@ -495,7 +522,8 @@ export function Gerenciar({
                         </td>
                       )}
                     </tr>
-                  ))}
+                    )),
+                  ])}
                 </tbody>
               </table>
             </div>
@@ -563,6 +591,17 @@ export function Gerenciar({
           )}
         </>
       )}
+    </div>
+  )
+}
+
+/** Título de um grupo (segmento) na lista de turmas. */
+function GroupHeader({ label, color, count, small }: { label: string; color: string | null; count: number; small?: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className={cn('inline-block rounded-full', small ? 'h-3 w-1' : 'h-5 w-1.5')} style={{ background: color ?? '#5D6678' }} />
+      <h3 className={cn('font-semibold text-marinho', small ? 'text-xs' : 'text-sm')}>{label}</h3>
+      <span className="text-xs text-cinza">{count} turma{count === 1 ? '' : 's'}</span>
     </div>
   )
 }
