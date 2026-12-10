@@ -30,7 +30,7 @@ import {
   toggleGlobalRule,
   updateGlobalRuleParams,
   updateGlobalRuleWeight,
-} from '@/app/(dashboard)/dashboard/constraints/rules/actions'
+} from '@/app/(dashboard)/dashboard/(horarios)/constraints/rules/actions'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

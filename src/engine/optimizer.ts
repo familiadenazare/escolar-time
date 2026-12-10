@@ -411,11 +411,19 @@ function resolveSlotId(
   return meta.id
 }
 
+/** Unidades (aulas) que o otimizador pode mexer: as congeladas (fixadas pelo usuário) ficam de fora. */
+function movableUnits(entries: SolutionEntry[], frozen?: Set<string>): number[][] {
+  const units = [...buildUnits(entries).values()]
+  if (!frozen || frozen.size === 0) return units
+  return units.filter((u) => !u.some((i) => frozen.has(entries[i]!.lessonVariableId)))
+}
+
 function trySwap(
   entries: SolutionEntry[],
-  input: EngineInput
+  input: EngineInput,
+  frozen?: Set<string>
 ): SolutionEntry[] | null {
-  const units = [...buildUnits(entries).values()]
+  const units = movableUnits(entries, frozen)
   if (units.length < 2) return null
 
   const u1 = units[rand(units.length)]!
@@ -451,10 +459,12 @@ function trySwap(
 
 function tryMove(
   entries: SolutionEntry[],
-  input: EngineInput
+  input: EngineInput,
+  frozen?: Set<string>
 ): SolutionEntry[] | null {
   if (entries.length === 0) return null
-  const units = [...buildUnits(entries).values()]
+  const units = movableUnits(entries, frozen)
+  if (units.length === 0) return null
   const unit = units[rand(units.length)]!
 
   const anchor = entries[unit[0]!]!
@@ -579,11 +589,12 @@ function validateHard(
 
 export function generateNeighbor(
   solution: ScheduleSolution,
-  input: EngineInput
+  input: EngineInput,
+  frozen?: Set<string>
 ): ScheduleSolution {
   for (let i = 0; i < NEIGHBOR_MAX_ATTEMPTS; i++) {
     const useSwap = Math.random() < 0.5
-    const next = useSwap ? trySwap(solution.entries, input) : tryMove(solution.entries, input)
+    const next = useSwap ? trySwap(solution.entries, input, frozen) : tryMove(solution.entries, input, frozen)
     if (next) return { entries: next }
   }
   return solution
@@ -594,11 +605,12 @@ export function generateNeighbor(
 function perturb(
   solution: ScheduleSolution,
   input: EngineInput,
-  kicks: number
+  kicks: number,
+  frozen?: Set<string>
 ): ScheduleSolution {
   let cur = solution
   for (let i = 0; i < kicks; i++) {
-    cur = generateNeighbor(cur, input)
+    cur = generateNeighbor(cur, input, frozen)
   }
   return cur
 }
@@ -606,10 +618,11 @@ function perturb(
 export function optimize(
   initial: ScheduleSolution,
   input: EngineInput,
-  options?: { iterations?: number; restarts?: number }
+  options?: { iterations?: number; restarts?: number; /** lessonVariableIds que não podem sair do lugar. */ frozen?: Set<string> }
 ): ScheduleSolution {
   const iterations = options?.iterations ?? DEFAULT_ITERATIONS
   const restarts = options?.restarts ?? DEFAULT_RESTARTS
+  const frozen = options?.frozen
 
   let best = initial
   let bestScore = scoreSolution(initial, input).score
@@ -618,11 +631,11 @@ export function optimize(
 
   for (let r = 0; r <= restarts; r++) {
     if (r > 0) {
-      current = perturb(best, input, randInt(5, 10))
+      current = perturb(best, input, randInt(5, 10), frozen)
       currentScore = scoreSolution(current, input).score
     }
     for (let i = 0; i < iterations; i++) {
-      const neighbor = generateNeighbor(current, input)
+      const neighbor = generateNeighbor(current, input, frozen)
       const ns = scoreSolution(neighbor, input).score
       if (ns > currentScore) {
         current = neighbor

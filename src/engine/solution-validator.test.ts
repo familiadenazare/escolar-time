@@ -335,3 +335,35 @@ describe('validateSolution', () => {
     })
   })
 })
+
+// ─── Aulas fixadas (Estúdio: completar automaticamente) ───────────────────────
+
+describe('solve com aulas fixadas', () => {
+  it('mantém as fixadas no lugar e completa o resto sem violações', () => {
+    const input = makeInput()
+    // Ana (T1) fixada na 4ª aula de terça no 6º A — posição que o solver normalmente não escolheria primeiro.
+    const fixed = [{ assignmentId: 'mat-A', day: 2, slotId: slot('A', 2, 4) }]
+    const { solution, unpinned } = solve(input, 5000, fixed)
+    expect(unpinned).toEqual([])
+    expect(solution).not.toBeNull()
+    const lessons = solution!.entries.map((e) => ({ assignmentId: e.assignmentId, day: e.day, slotId: e.slotId }))
+    expect(lessons).toContainEqual(fixed[0])
+    expect(validateSolution(lessons, input).hardViolations).toEqual([])
+    // O otimizador congela a variável fixada.
+    const frozen = new Set(solution!.entries.filter((e) => e.day === 2 && e.slotId === slot('A', 2, 4)).map((e) => e.lessonVariableId))
+    const optimized = optimize(solution!, input, { iterations: 200, restarts: 2, frozen })
+    expect(optimized.entries.map((e) => ({ assignmentId: e.assignmentId, day: e.day, slotId: e.slotId }))).toContainEqual(fixed[0])
+  })
+
+  it('aula agrupada fixada numa turma leva o grupo junto; posição inexistente fica sem pregar', () => {
+    const input = makeInput()
+    const { solution, unpinned } = solve(input, 5000, [
+      { assignmentId: 'ef-A', day: 2, slotId: slot('A', 2, 2) },
+      { assignmentId: 'his-A', day: 1, slotId: slot('A', 1, 3) }, // intervalo: não existe como aula
+    ])
+    expect(unpinned).toEqual([{ assignmentId: 'his-A', day: 1, slotId: slot('A', 1, 3) }])
+    const entries = solution!.entries
+    expect(entries.find((e) => e.assignmentId === 'ef-A')).toMatchObject({ day: 2, slotOrder: 2 })
+    expect(entries.find((e) => e.assignmentId === 'ef-B')).toMatchObject({ day: 2, slotOrder: 2 })
+  })
+})

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
@@ -13,7 +13,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { ArrowLeft, Check, CloudOff, Loader2, Redo2, Send, Undo2, Users, School } from 'lucide-react'
+import { ArrowLeft, Check, CloudOff, Columns2, Loader2, Redo2, Send, Undo2, Users, School, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { useCanEdit } from '@/components/auth/can-edit'
@@ -60,9 +60,20 @@ type SaveState = { kind: 'saved'; at: Date } | { kind: 'dirty' } | { kind: 'savi
 
 const AUTOSAVE_MS = 800
 
+// Montar arrastando só no computador: no celular e tablet o Estúdio é só leitura.
+const DESKTOP = '(min-width: 1024px)'
+const subscribeDesktop = (cb: () => void) => {
+  const mq = window.matchMedia(DESKTOP)
+  mq.addEventListener('change', cb)
+  return () => mq.removeEventListener('change', cb)
+}
+const useIsDesktop = () =>
+  useSyncExternalStore(subscribeDesktop, () => window.matchMedia(DESKTOP).matches, () => true)
+
 export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; data: StudioData; initialLessons: Lesson[] }) {
   const router = useRouter()
-  const canEdit = useCanEdit() && !draft.deleted
+  const isDesktop = useIsDesktop()
+  const canEdit = useCanEdit() && !draft.deleted && isDesktop
   const idx = useMemo(() => buildIndex(data), [data])
 
   // ── Estado do rascunho + desfazer/refazer ──
@@ -75,7 +86,8 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
   const [server, setServer] = useState<ServerCheck>(() => (initialLessons.length > 0 ? { state: 'checking' } : { state: 'idle' }))
 
   // ── Visão ──
-  const [view, setView] = useState<'class' | 'teacher'>('class')
+  const [view, setView] = useState<'class' | 'teacher' | 'both'>('class')
+  const [selected, setSelected] = useState<string | null>(null)
   const [classId, setClassId] = useState<string>(() => data.classes.find((c) => c.gridId)?.id ?? data.classes[0]?.id ?? '')
   const teachers = useMemo(() => {
     const m = new Map<string, string>()
@@ -87,6 +99,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
   const [onlyCurrent, setOnlyCurrent] = useState(false)
   const [focus, setFocus] = useState<string | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
+  const [completing, setCompleting] = useState(false)
 
   // ── Arrasto ──
   const [active, setActive] = useState<DragItem | null>(null)
@@ -106,7 +119,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
   const summary = useMemo(() => summarize(problems), [problems])
   const visibleProblems = useMemo(() => {
     if (!onlyCurrent) return problems
-    return problems.filter((p) => (view === 'class' ? p.classId === classId || p.cells.some((c) => c.classId === classId) : p.teacherId === teacherId))
+    return problems.filter((p) => (view !== 'teacher' ? p.classId === classId || p.cells.some((c) => c.classId === classId) : p.teacherId === teacherId))
   }, [problems, onlyCurrent, view, classId, teacherId])
   const flags = useMemo(() => {
     const m = new Map<string, Flag>()
@@ -171,24 +184,72 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
     setSave({ kind: 'dirty' })
   }, [future, lessons])
 
-  // Atalhos: Ctrl/Cmd+Z desfaz, Ctrl/Cmd+Shift+Z ou Ctrl+Y refaz.
+  // Selecionar uma aula: no lado a lado, o professor dela aparece embaixo.
+  const select = useCallback(
+    (id: string | null) => {
+      setSelected(id)
+      if (!id) return
+      const l = lessons.find((x) => x.id === id)
+      const a = l ? idx.assignmentById.get(l.assignmentId) : null
+      if (a && view === 'both') setTeacherId(a.teacherId)
+    },
+    [lessons, idx, view]
+  )
+
+  // Atalhos: Ctrl/Cmd+Z desfaz, Ctrl/Cmd+Shift+Z ou Ctrl+Y refaz. Com uma aula selecionada:
+  // setas movem (←→ dia, ↑↓ aula), Delete devolve à paleta, F fixa, Esc solta a seleção.
   useEffect(() => {
     if (!canEdit) return
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
-      if (!(e.metaKey || e.ctrlKey)) return
-      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
-        e.preventDefault()
-        undo()
-      } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
-        e.preventDefault()
-        redo()
+      const k = e.key.toLowerCase()
+      if (e.metaKey || e.ctrlKey) {
+        if (k === 'z' && !e.shiftKey) {
+          e.preventDefault()
+          undo()
+        } else if ((k === 'z' && e.shiftKey) || k === 'y') {
+          e.preventDefault()
+          redo()
+        }
+        return
       }
+      if (!selected) return
+      const l = lessons.find((x) => x.id === selected)
+      const a = l ? idx.assignmentById.get(l.assignmentId) : null
+      const c = a ? idx.classById.get(a.classId) : null
+      const slot = l ? idx.slotById.get(l.slotId) : null
+      if (!l || !a || !c || !slot) return
+      if (e.key === 'Escape') {
+        setSelected(null)
+        return
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        apply(removeLesson(lessons, idx, l.id))
+        setSelected(null)
+        return
+      }
+      if (k === 'f') {
+        e.preventDefault()
+        apply(toggleLock(lessons, idx, l.id))
+        return
+      }
+      const days = [...new Set(c.slots.map((s) => s.day))].sort((x, y) => x - y)
+      const orders = [...new Set(c.slots.filter((s) => s.type === 'LESSON').map((s) => s.order))].sort((x, y) => x - y)
+      let day = l.day
+      let order = slot.order
+      if (e.key === 'ArrowLeft') day = days[Math.max(0, days.indexOf(l.day) - 1)] ?? day
+      else if (e.key === 'ArrowRight') day = days[Math.min(days.length - 1, days.indexOf(l.day) + 1)] ?? day
+      else if (e.key === 'ArrowUp') order = orders[Math.max(0, orders.indexOf(slot.order) - 1)] ?? order
+      else if (e.key === 'ArrowDown') order = orders[Math.min(orders.length - 1, orders.indexOf(slot.order) + 1)] ?? order
+      else return
+      e.preventDefault()
+      if (day !== l.day || order !== slot.order) apply(moveLesson(lessons, idx, l.id, { day, order }))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canEdit, undo, redo])
+  }, [canEdit, undo, redo, selected, lessons, idx, apply])
 
   // ── Autosave ──
   // O que está na tela, lido fora da renderização (a gravação é assíncrona).
@@ -290,6 +351,61 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
     else if (d.lessonId) apply(moveLesson(lessons, idx, d.lessonId, { day: cell.day, order: cell.order }))
   }
 
+  // ── Completar automaticamente ──
+  const lockedCount = lessons.filter((l) => l.locked).length
+  async function complete() {
+    if (completing || inFlight.current) return
+    const msg =
+      lockedCount > 0
+        ? `O motor mantém as ${lockedCount} aula(s) fixada(s), tenta manter as demais onde estão e coloca o que falta. Pode demorar até um minuto. Continuar?`
+        : 'Nenhuma aula está fixada: o motor tenta manter as aulas onde estão e coloca o que falta, mas pode mover qualquer uma. Fixe (alfinete) as que não podem sair do lugar. Continuar?'
+    if (!confirm(msg)) return
+    // Garante que o servidor tem o estado atual (as fixadas vêm do banco).
+    if (latest.current.rev !== savedRev.current) {
+      await persist()
+      if (latest.current.rev !== savedRev.current) {
+        toast.error('Não deu para salvar o rascunho antes de completar. Tente de novo.')
+        return
+      }
+    }
+    setCompleting(true)
+    setServer({ state: 'checking' })
+    try {
+      const res = await fetch(`/api/estudio/${draft.id}/complete`, { method: 'POST' })
+      const body = (await res.json()) as {
+        lessons?: Lesson[]
+        status?: string
+        warnings?: string[]
+        unpinned?: number
+        validation?: SolutionValidationResult | null
+        error?: string
+        savedAt?: string
+      }
+      if (!res.ok || !body.lessons) {
+        toast.error(body.error ?? 'Não foi possível completar o horário.')
+        setServer({ state: 'idle' })
+        return
+      }
+      setPast((p) => [...p.slice(-99), lessons])
+      setFuture([])
+      setLessons(body.lessons)
+      // O servidor já gravou este estado: a próxima revisão conta como salva.
+      const r = latest.current.rev + 1
+      savedRev.current = r
+      setRev(r)
+      setSave({ kind: 'saved', at: new Date(body.savedAt ?? Date.now()) })
+      setServer({ state: 'done', result: body.validation ?? null })
+      if (body.status === 'PARTIAL') toast.warning(body.warnings?.[0] ?? 'O motor não conseguiu colocar todas as aulas.')
+      else toast.success('Horário completado. Confira os problemas e ajuste o que quiser.')
+      if (body.unpinned) toast.warning(`${body.unpinned} aula(s) fixada(s) não puderam ficar onde estavam.`)
+    } catch {
+      toast.error('Erro de conexão.')
+      setServer({ state: 'idle' })
+    } finally {
+      setCompleting(false)
+    }
+  }
+
   // ── Ir para a célula de um problema ──
   const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   function goTo(cells: CellRef[], pClassId?: string, pTeacherId?: string) {
@@ -297,8 +413,9 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
     const targetClass = cell?.classId ?? pClassId
     if (view === 'teacher' && pTeacherId && !targetClass) setTeacherId(pTeacherId)
     else if (targetClass) {
-      setView('class')
+      if (view === 'teacher') setView('class')
       setClassId(targetClass)
+      if (pTeacherId && view === 'both') setTeacherId(pTeacherId)
     }
     if (!cell) return
     const k = cellKey(cell)
@@ -312,16 +429,17 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
 
   // ── Paleta ──
   const paletteItems = useMemo((): PaletteItem[] => {
-    const list = view === 'class' ? data.assignments.filter((a) => a.classId === classId) : data.assignments.filter((a) => a.teacherId === teacherId)
+    const byClass = view !== 'teacher'
+    const list = byClass ? data.assignments.filter((a) => a.classId === classId) : data.assignments.filter((a) => a.teacherId === teacherId)
     return list
       .map((a) => ({
         a,
         placed: placedCount(lessons, a.id),
-        subtitle: view === 'class' ? a.teacherName : (idx.classById.get(a.classId)?.name ?? ''),
+        subtitle: byClass ? a.teacherName : (idx.classById.get(a.classId)?.name ?? ''),
       }))
-      .sort((x, y) => (view === 'class' ? x.a.subjectName.localeCompare(y.a.subjectName, 'pt-BR') : x.subtitle.localeCompare(y.subtitle, 'pt-BR') || x.a.subjectName.localeCompare(y.a.subjectName, 'pt-BR')))
+      .sort((x, y) => (byClass ? x.a.subjectName.localeCompare(y.a.subjectName, 'pt-BR') : x.subtitle.localeCompare(y.subtitle, 'pt-BR') || x.a.subjectName.localeCompare(y.a.subjectName, 'pt-BR')))
   }, [data.assignments, view, classId, teacherId, lessons, idx])
-  const paletteUnassigned = useMemo(() => (view === 'class' ? data.unassigned.filter((u) => u.classId === classId) : []), [data.unassigned, view, classId])
+  const paletteUnassigned = useMemo(() => (view !== 'teacher' ? data.unassigned.filter((u) => u.classId === classId) : []), [data.unassigned, view, classId])
 
   const activeAssignment = active ? idx.assignmentById.get(active.assignmentId) : null
   const activeLesson = active?.lessonId ? lessons.find((l) => l.id === active.lessonId) : null
@@ -349,6 +467,8 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
     focus,
     onLock: (id: string) => apply(toggleLock(lessons, idx, id)),
     onRemove: (id: string) => apply(removeLesson(lessons, idx, id)),
+    selected,
+    onSelect: select,
   }
 
   // Turmas agrupadas por unidade/segmento para o seletor.
@@ -362,7 +482,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
   }, [data.classes])
 
   const currentLessons = useMemo(() => {
-    if (view === 'class') {
+    if (view !== 'teacher') {
       const total = data.assignments.filter((a) => a.classId === classId).reduce((n, a) => n + a.weekly, 0)
       const placed = lessons.filter((l) => idx.assignmentById.get(l.assignmentId)?.classId === classId).length
       return { placed, total }
@@ -417,6 +537,16 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
                 </button>
                 <button
                   type="button"
+                  className="btn-outline min-h-9 py-1.5"
+                  onClick={complete}
+                  disabled={completing || summary.missing === 0}
+                  title={summary.missing === 0 ? 'Todas as aulas já estão colocadas.' : 'O motor coloca o que falta, respeitando as aulas fixadas'}
+                >
+                  {completing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Wand2 className="h-4 w-4" />}
+                  <span className="hidden sm:inline">{completing ? 'Completando…' : 'Completar automaticamente'}</span>
+                </button>
+                <button
+                  type="button"
                   className="btn-gold min-h-9 py-1.5"
                   onClick={() => setPublishOpen(true)}
                   disabled={!canPublish}
@@ -437,8 +567,11 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
               <button type="button" onClick={() => setView('teacher')} className={cn('flex items-center gap-1.5 border-l border-areia-escura px-3 py-1.5 font-medium', view === 'teacher' ? 'bg-marinho text-white' : 'text-cinza hover:text-marinho')}>
                 <Users className="h-3.5 w-3.5" /> Por professor
               </button>
+              <button type="button" onClick={() => setView('both')} className={cn('hidden items-center gap-1.5 border-l border-areia-escura px-3 py-1.5 font-medium lg:flex', view === 'both' ? 'bg-marinho text-white' : 'text-cinza hover:text-marinho')} title="Turma em cima, professor embaixo: clique numa aula para ver o professor dela">
+                <Columns2 className="h-3.5 w-3.5" /> Lado a lado
+              </button>
             </div>
-            {view === 'class' ? (
+            {view !== 'teacher' && (
               <select value={classId} onChange={(e) => setClassId(e.target.value)} className="input min-h-9 w-auto max-w-[260px] py-1 text-sm" aria-label="Turma">
                 {classGroups.map(([label, list]) => (
                   <optgroup key={label} label={label}>
@@ -451,7 +584,8 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
                   </optgroup>
                 ))}
               </select>
-            ) : (
+            )}
+            {view !== 'class' && (
               <select value={teacherId} onChange={(e) => setTeacherId(e.target.value)} className="input min-h-9 w-auto max-w-[260px] py-1 text-sm" aria-label="Professor">
                 {teachers.map((t) => (
                   <option key={t.id} value={t.id}>{t.name}</option>
@@ -462,8 +596,8 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
               <b className="text-marinho">{currentLessons.placed}</b> de {currentLessons.total} aulas colocadas
             </span>
             {canEdit && (
-              <span className="ml-auto hidden text-[11px] text-cinza md:inline">
-                Arraste da paleta para a grade · solte sobre uma aula para trocar · arraste para a paleta para devolver
+              <span className="ml-auto hidden text-[11px] text-cinza md:inline" title="Com uma aula selecionada (clique): setas movem, Delete devolve à paleta, F fixa">
+                Arraste da paleta para a grade · solte sobre uma aula para trocar · clique e use as setas, Delete ou F
               </span>
             )}
           </div>
@@ -475,14 +609,14 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
           </p>
         )}
 
-        <div className="lg:hidden">
-          <p className="mb-3 rounded-lg border border-areia-escura bg-white px-3 py-2 text-xs text-cinza">Montar o horário é melhor no computador; no celular dá para consultar e fazer ajustes pequenos.</p>
-        </div>
+        {!isDesktop && !draft.deleted && (
+          <p className="rounded-lg border border-areia-escura bg-white px-3 py-2 text-xs text-cinza">Aqui o rascunho é só para consulta. Para montar arrastando as aulas, abra no computador.</p>
+        )}
 
         {/* Três colunas: paleta · grade · problemas */}
         <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)_300px] lg:items-start">
           <Palette
-            title={view === 'class' ? `Paleta · ${cls?.name ?? 'Turma'}` : `Paleta · ${teachers.find((t) => t.id === teacherId)?.name ?? 'Professor'}`}
+            title={view !== 'teacher' ? `Paleta · ${cls?.name ?? 'Turma'}` : `Paleta · ${teachers.find((t) => t.id === teacherId)?.name ?? 'Professor'}`}
             items={paletteItems}
             unassigned={paletteUnassigned}
             canEdit={canEdit}
@@ -490,9 +624,14 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
           />
 
           <div className="min-w-0">
-            {view === 'class' ? (
-              cls ? <ClassGrid cls={cls} lessons={lessons} idx={idx} h={handlers} /> : <p className="text-sm text-cinza">Nenhuma turma ativa em {draft.year}.</p>
-            ) : (
+            {view !== 'teacher' &&
+              (cls ? <ClassGrid cls={cls} lessons={lessons} idx={idx} h={handlers} /> : <p className="text-sm text-cinza">Nenhuma turma ativa em {draft.year}.</p>)}
+            {view === 'both' && (
+              <p className="mt-4 mb-1.5 text-xs font-semibold text-marinho">
+                <Users className="mr-1 inline h-3.5 w-3.5" /> {teachers.find((t) => t.id === teacherId)?.name ?? 'Professor'} na semana
+              </p>
+            )}
+            {view !== 'class' && (
               <TeacherGrid teacherId={teacherId} classes={teacherClasses} lessons={lessons} idx={idx} h={handlers} draggingClassId={activeAssignment?.classId ?? null} />
             )}
             {active && (
@@ -510,7 +649,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
             summary={summary}
             onlyCurrent={onlyCurrent}
             setOnlyCurrent={setOnlyCurrent}
-            currentLabel={view === 'class' ? (cls ? `a turma ${cls.name}` : null) : `${teachers.find((t) => t.id === teacherId)?.name ?? 'este professor'}`}
+            currentLabel={view !== 'teacher' ? (cls ? `a turma ${cls.name}` : null) : `${teachers.find((t) => t.id === teacherId)?.name ?? 'este professor'}`}
             server={server}
             onGo={goTo}
           />
@@ -523,7 +662,7 @@ export function Estudio({ draft, data, initialLessons }: { draft: DraftMeta; dat
             <LessonBlock
               ghost
               title={activeAssignment.subjectName}
-              subtitle={view === 'class' ? activeAssignment.teacherName : idx.classById.get(activeAssignment.classId)?.name}
+              subtitle={view !== 'teacher' ? activeAssignment.teacherName : idx.classById.get(activeAssignment.classId)?.name}
               color={activeAssignment.subjectColor}
               locked={activeLesson?.locked}
             />

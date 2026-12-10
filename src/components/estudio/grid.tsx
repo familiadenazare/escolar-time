@@ -30,6 +30,9 @@ export type GridHandlers = {
   focus: string | null
   onLock: (lessonId: string) => void
   onRemove: (lessonId: string) => void
+  /** Aula selecionada (clique): alvo dos atalhos de teclado. */
+  selected: string | null
+  onSelect: (lessonId: string | null) => void
 }
 
 function orderedDays(slots: StudioSlot[]): number[] {
@@ -134,7 +137,7 @@ function DropCell({
   )
 }
 
-function DraggableLesson({ lesson, disabled, children }: { lesson: Lesson; disabled: boolean; children: ReactNode }) {
+function DraggableLesson({ lesson, disabled, selected, onSelect, children }: { lesson: Lesson; disabled: boolean; selected: boolean; onSelect: () => void; children: ReactNode }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `les:${lesson.id}`,
     data: { kind: 'lesson', lessonId: lesson.id, assignmentId: lesson.assignmentId },
@@ -145,7 +148,13 @@ function DraggableLesson({ lesson, disabled, children }: { lesson: Lesson; disab
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      className={cn('h-full rounded-md outline-none', !disabled && 'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-marinho', isDragging && 'opacity-30')}
+      onClick={onSelect}
+      className={cn(
+        'h-full rounded-md outline-none',
+        !disabled && 'cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-marinho',
+        isDragging && 'opacity-30',
+        selected && 'ring-2 ring-marinho ring-offset-1'
+      )}
     >
       {children}
     </div>
@@ -214,7 +223,7 @@ export function ClassGrid({ cls, lessons, idx, h }: { cls: StudioClass; lessons:
                 {here.map((l) => {
                   const a = idx.assignmentById.get(l.assignmentId)!
                   return (
-                    <DraggableLesson key={l.id} lesson={l} disabled={!h.canEdit}>
+                    <DraggableLesson key={l.id} lesson={l} disabled={!h.canEdit} selected={h.selected === l.id} onSelect={() => h.onSelect(h.selected === l.id ? null : l.id)}>
                       <LessonBlock
                         title={a.subjectName}
                         subtitle={a.teacherName}
@@ -328,7 +337,7 @@ export function TeacherGrid({
                 {here.map((l) => {
                   const a = idx.assignmentById.get(l.assignmentId)!
                   return (
-                    <DraggableLesson key={l.id} lesson={l} disabled={!h.canEdit}>
+                    <DraggableLesson key={l.id} lesson={l} disabled={!h.canEdit} selected={h.selected === l.id} onSelect={() => h.onSelect(h.selected === l.id ? null : l.id)}>
                       <LessonBlock
                         title={a.subjectName}
                         subtitle={idx.classById.get(a.classId)?.name}

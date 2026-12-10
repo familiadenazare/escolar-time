@@ -41,7 +41,7 @@ import { cn } from '@/lib/utils'
 import {
   createTimeGrid,
   updateTimeGrid,
-} from '@/app/(dashboard)/dashboard/grids/actions'
+} from '@/app/(dashboard)/dashboard/(horarios)/grids/actions'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 

@@ -1,4 +1,4 @@
-import { applyHardConstraints, buildVariables, solve } from './csp-solver'
+import { applyHardConstraints, buildVariables, solve, type FixedLesson } from './csp-solver'
 import { loadEngineInput } from './data-loader'
 import { optimize, scoreSolution } from './optimizer'
 import type { EngineInput, EngineResult } from './types'
@@ -173,6 +173,86 @@ export async function generateSchedule(
 }
 
 export type { EngineInput, EngineResult, ScheduleSolution } from './types'
+
+// ─── Completar automaticamente (Estúdio) ─────────────────────────────────────
+
+const COMPLETE_TIMEOUT_MS = 40000
+
+export interface CompleteScheduleOptions {
+  /** Rascunho de onde vêm as aulas: ele mesmo é o baseline (o motor tenta manter o que já estava). */
+  draftScheduleId: string
+  /** Aulas fixadas pelo usuário: ficam exatamente onde estão. */
+  fixed: FixedLesson[]
+  vigencia?: string | null
+  academicYear?: number
+}
+
+export interface CompleteScheduleResult {
+  status: 'SUCCESS' | 'PARTIAL' | 'INFEASIBLE'
+  entries: { assignmentId: string; day: number; slotId: string }[]
+  /** Aulas fixadas que o motor não conseguiu manter. */
+  unpinned: FixedLesson[]
+  errors: string[]
+  warnings: string[]
+  stats: { totalLessons: number; allocatedLessons: number; durationMs: number }
+}
+
+/**
+ * Preenche o rascunho: mantém as aulas fixadas, prefere manter as demais onde estavam (o
+ * rascunho entra como baseline com peso alto) e aloca o que falta.
+ */
+export async function completeSchedule(tenantId: string, options: CompleteScheduleOptions): Promise<CompleteScheduleResult> {
+  const startedAt = Date.now()
+  const fail = (errors: string[], warnings: string[] = [], total = 0): CompleteScheduleResult => ({
+    status: 'INFEASIBLE',
+    entries: [],
+    unpinned: [],
+    errors,
+    warnings,
+    stats: { totalLessons: total, allocatedLessons: 0, durationMs: Date.now() - startedAt },
+  })
+
+  let input: EngineInput
+  try {
+    input = await loadEngineInput(tenantId, options.draftScheduleId, 0.9, options.vigencia, options.academicYear)
+  } catch (err) {
+    return fail([(err as Error).message])
+  }
+  const { valid, errors, warnings } = validateEngineInput(input)
+  const totalLessons = input.classGroups.reduce((sum, cg) => sum + cg.assignments.reduce((s, a) => s + a.weeklyLessons, 0), 0)
+  if (!valid) return fail(errors, warnings, totalLessons)
+
+  const variables = applyHardConstraints(buildVariables(input), input)
+  if (variables.some((v) => v.domain.length === 0)) {
+    return fail(
+      ['Algumas aulas não possuem horário disponível após aplicar as restrições obrigatórias. Revise as restrições dos professores envolvidos.'],
+      warnings,
+      totalLessons
+    )
+  }
+
+  const { solution, unpinned } = solve(input, COMPLETE_TIMEOUT_MS, options.fixed)
+  if (!solution || solution.entries.length === 0) {
+    return fail(['Não foi possível encontrar uma alocação que respeite as aulas fixadas e as restrições obrigatórias.'], warnings, totalLessons)
+  }
+
+  const isPartial = solution.entries.length < totalLessons
+  // Variáveis das aulas fixadas: o otimizador não mexe nelas.
+  const fixedKeys = new Set(options.fixed.map((f) => `${f.assignmentId}:${f.day}:${f.slotId}`))
+  const frozen = new Set(solution.entries.filter((e) => fixedKeys.has(`${e.assignmentId}:${e.day}:${e.slotId}`)).map((e) => e.lessonVariableId))
+  const optimized = isPartial ? solution : optimize(solution, input, { frozen })
+
+  return {
+    status: isPartial ? 'PARTIAL' : 'SUCCESS',
+    entries: optimized.entries.map((e) => ({ assignmentId: e.assignmentId, day: e.day, slotId: e.slotId })),
+    unpinned,
+    errors: [],
+    warnings: isPartial
+      ? [`Apenas ${optimized.entries.length} de ${totalLessons} aulas couberam dentro do tempo limite.`, ...warnings]
+      : warnings,
+    stats: { totalLessons, allocatedLessons: optimized.entries.length, durationMs: Date.now() - startedAt },
+  }
+}
 
 // ─── Validação de horário editado manualmente ─────────────────────────────────
 
