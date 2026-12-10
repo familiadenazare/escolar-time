@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent } from '@/components/ui/card'
+import { FormShell, type EmbeddedFormProps } from '@/components/ui/form-shell'
 import { createUnit, updateUnit } from '@/app/(dashboard)/dashboard/units/actions'
 
 const unitSchema = z.object({
@@ -24,7 +24,7 @@ const unitSchema = z.object({
 
 type UnitFormValues = z.infer<typeof unitSchema>
 
-interface UnitFormProps {
+interface UnitFormProps extends EmbeddedFormProps {
   initialData?: {
     id: string
     name: string
@@ -34,7 +34,7 @@ interface UnitFormProps {
   }
 }
 
-export function UnitForm({ initialData }: UnitFormProps) {
+export function UnitForm({ initialData, embedded, onDone, onCancel }: UnitFormProps) {
   const router = useRouter()
   const isEditing = !!initialData
 
@@ -63,12 +63,12 @@ export function UnitForm({ initialData }: UnitFormProps) {
     }
 
     toast.success(isEditing ? 'Unidade atualizada!' : 'Unidade criada!')
-    router.push('/dashboard/units')
+    if (onDone) onDone()
+    else router.push('/dashboard/units')
   }
 
   return (
-    <Card className="border border-border shadow-sm">
-      <CardContent className="pt-6">
+    <FormShell embedded={embedded}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           <div className="space-y-1.5">
             <Label htmlFor="name">Nome *</Label>
@@ -113,7 +113,7 @@ export function UnitForm({ initialData }: UnitFormProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.push('/dashboard/units')}
+              onClick={() => (onCancel ? onCancel() : router.push('/dashboard/units'))}
               className="cursor-pointer"
             >
               Cancelar
@@ -134,7 +134,6 @@ export function UnitForm({ initialData }: UnitFormProps) {
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+    </FormShell>
   )
 }

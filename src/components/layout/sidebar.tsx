@@ -5,17 +5,12 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
-  Building2,
-  Users,
-  BookOpen,
-  GraduationCap,
-  Link2,
+  FolderTree,
   Clock,
   ShieldAlert,
   Settings2,
   Wand2,
   CalendarDays,
-  CalendarRange,
   LogOut,
   UserCog,
   History,
@@ -38,14 +33,7 @@ const NAV_GROUPS: NavGroup[] = [
   { title: null, items: [{ label: 'Visão geral', href: '/dashboard', icon: LayoutDashboard }] },
   {
     title: 'Cadastros',
-    items: [
-      { label: 'Anos letivos', href: '/dashboard/years', icon: CalendarRange },
-      { label: 'Unidades', href: '/dashboard/units', icon: Building2 },
-      { label: 'Turmas', href: '/dashboard/classes', icon: Users },
-      { label: 'Disciplinas', href: '/dashboard/subjects', icon: BookOpen },
-      { label: 'Professores', href: '/dashboard/teachers', icon: GraduationCap },
-      { label: 'Atribuições', href: '/dashboard/assignments', icon: Link2 },
-    ],
+    items: [{ label: 'Cadastros e Atribuições', href: '/dashboard/cadastros', icon: FolderTree }],
   },
   {
     title: 'Horários',
@@ -74,7 +62,7 @@ const NAV_GROUPS: NavGroup[] = [
 /** Barra inferior do celular (como na Preceptoria): quatro abas fixas e o resto em "Mais". */
 const MOBILE_FIXED: { label: string; href: string; icon: LucideIcon }[] = [
   { label: 'Início', href: '/dashboard', icon: LayoutDashboard },
-  { label: 'Turmas', href: '/dashboard/classes', icon: Users },
+  { label: 'Cadastros', href: '/dashboard/cadastros', icon: FolderTree },
   { label: 'Horários', href: '/dashboard/schedules', icon: CalendarDays },
   { label: 'Diários', href: '/dashboard/diaries', icon: NotebookPen },
 ]
@@ -86,6 +74,10 @@ function initials(name: string): string {
 
 function isActive(pathname: string, href: string): boolean {
   if (href === '/dashboard') return pathname === '/dashboard'
+  // Os endereços antigos de cadastro (turmas, professores…) continuam dentro de Cadastros.
+  if (href === '/dashboard/cadastros') {
+    return /^\/dashboard\/(cadastros|units|classes|subjects|teachers|assignments|years)(\/|$)/.test(pathname)
+  }
   if (href === '/dashboard/constraints') {
     return (
       pathname === '/dashboard/constraints' ||

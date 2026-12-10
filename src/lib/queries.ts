@@ -21,3 +21,11 @@ export function listActiveSubjects(tenantId: string) {
     [tenantId],
   )
 }
+
+/** Segmentos ativos (listas de seleção), na ordem do cadastro. */
+export function listActiveSegments(tenantId: string) {
+  return db.query<NamedRow & { code: string; color: string }>(
+    'SELECT id, name, code, color FROM segments WHERE tenant_id = $1 AND active ORDER BY sort_order, name',
+    [tenantId],
+  )
+}

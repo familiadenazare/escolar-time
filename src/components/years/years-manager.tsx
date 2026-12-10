@@ -59,10 +59,13 @@ export function YearsManager({
   years,
   classes,
   selectedYear,
+  embedded,
 }: {
   years: YearSummary[]
   classes: YearClass[]
   selectedYear: number
+  /** Dentro de Cadastros › Gerenciar: sem o título da página. */
+  embedded?: boolean
 }) {
   const canEdit = useCanEdit()
   const router = useRouter()
@@ -86,7 +89,7 @@ export function YearsManager({
   }
 
   function open(year: number) {
-    run(year, () => selectAcademicYear(year), `Abrindo ${year}.`, () => router.push('/dashboard/classes'))
+    run(year, () => selectAcademicYear(year), `Abrindo ${year}.`, () => router.push('/dashboard/cadastros?tipo=turmas'))
   }
 
   function setStatus(y: YearSummary, status: YearStatus) {
@@ -115,7 +118,7 @@ export function YearsManager({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="page-title">Anos letivos</h1>
+          {!embedded && <h1 className="page-title">Anos letivos</h1>}
           <p className="mt-1 text-sm text-cinza">
             Turmas, disciplinas, atribuições, grades e horários ficam guardados ano a ano. Para começar o próximo
             ano, copie a estrutura do ano atual e ajuste o que mudar.
@@ -314,7 +317,7 @@ function PrepareYearModal({
         )
       }
       onClose()
-      router.push('/dashboard/classes')
+      router.push('/dashboard/cadastros?tipo=turmas')
       router.refresh()
     })
   }

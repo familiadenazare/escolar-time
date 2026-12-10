@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Card, CardContent } from '@/components/ui/card'
+import { FormShell, type EmbeddedFormProps } from '@/components/ui/form-shell'
 import { cn } from '@/lib/utils'
 import { createSubject, updateSubject } from '@/app/(dashboard)/dashboard/subjects/actions'
 
@@ -40,7 +40,7 @@ const subjectSchema = z.object({
 
 type SubjectFormValues = z.infer<typeof subjectSchema>
 
-interface SubjectFormProps {
+interface SubjectFormProps extends EmbeddedFormProps {
   initialData?: {
     id: string
     name: string
@@ -50,7 +50,7 @@ interface SubjectFormProps {
   }
 }
 
-export function SubjectForm({ initialData }: SubjectFormProps) {
+export function SubjectForm({ initialData, embedded, onDone, onCancel }: SubjectFormProps) {
   const router = useRouter()
   const isEditing = !!initialData
 
@@ -81,12 +81,12 @@ export function SubjectForm({ initialData }: SubjectFormProps) {
     }
 
     toast.success(isEditing ? 'Disciplina atualizada!' : 'Disciplina criada!')
-    router.push('/dashboard/subjects')
+    if (onDone) onDone()
+    else router.push('/dashboard/subjects')
   }
 
   return (
-    <Card className="border border-border shadow-sm">
-      <CardContent className="pt-6">
+    <FormShell embedded={embedded}>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           {/* Nome */}
           <div className="space-y-1.5">
@@ -181,7 +181,7 @@ export function SubjectForm({ initialData }: SubjectFormProps) {
             <Button
               type="button"
               variant="outline"
-              onClick={() => router.push('/dashboard/subjects')}
+              onClick={() => (onCancel ? onCancel() : router.push('/dashboard/subjects'))}
               className="cursor-pointer"
             >
               Cancelar
@@ -202,8 +202,7 @@ export function SubjectForm({ initialData }: SubjectFormProps) {
             </Button>
           </div>
         </form>
-      </CardContent>
-    </Card>
+    </FormShell>
   )
 }
 

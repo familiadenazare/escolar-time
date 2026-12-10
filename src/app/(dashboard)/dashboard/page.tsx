@@ -15,8 +15,8 @@ function Kpi({ label, value, sub }: { label: string; value: number; sub?: string
 }
 
 const ACTIONS = [
-  { href: '/dashboard/classes', title: 'Turmas', text: 'Turmas do ano, unidade, turno e regente.' },
-  { href: '/dashboard/assignments', title: 'Atribuições', text: 'Professor de cada disciplina em cada turma.' },
+  { href: '/dashboard/cadastros?tipo=turmas', title: 'Turmas', text: 'Turmas do ano por unidade e segmento.' },
+  { href: '/dashboard/cadastros?aba=atribuicoes', title: 'Atribuições', text: 'Professor de cada disciplina em cada turma.' },
   { href: '/dashboard/schedules', title: 'Horários gerados', text: 'Horários do ano e o horário de referência.' },
   { href: '/dashboard/diaries', title: 'Verificação de diários', text: 'Conferência mês a mês dos diários.' },
 ]
@@ -71,7 +71,7 @@ export default async function DashboardPage() {
         {c.classes === 0 && (
           <div className="card card-muted flex flex-wrap items-center justify-between gap-3 text-sm text-cinza">
             <span>Ainda não há turmas em {selected.year}.</span>
-            <Link href="/dashboard/years" className="btn-gold min-h-9 px-3">
+            <Link href="/dashboard/cadastros?tipo=anos" className="btn-gold min-h-9 px-3">
               Preparar a partir de outro ano
             </Link>
           </div>

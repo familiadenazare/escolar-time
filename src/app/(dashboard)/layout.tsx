@@ -42,7 +42,7 @@ export default async function DashboardLayout({
                   Você está vendo o ano letivo de <b>{selected.year}</b> ({YEAR_STATUS_LABELS[selected.status].toLowerCase()}).
                   {current && current.year !== selected.year && <> O ano em curso é {current.year}.</>}
                 </span>
-                <Link href="/dashboard/years" className="font-semibold underline">
+                <Link href="/dashboard/cadastros?tipo=anos" className="font-semibold underline">
                   Anos letivos
                 </Link>
               </div>

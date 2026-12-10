@@ -1,31 +1,7 @@
-import { notFound, redirect } from 'next/navigation'
-import { getEditorProfile } from '@/lib/auth/session'
-import { db } from '@/lib/db'
-import { SubjectForm } from '@/components/subjects/subject-form'
+import { redirect } from 'next/navigation'
 
-export default async function EditSubjectPage({
-  params,
-}: {
-  params: Promise<{ id: string }>
-}) {
-  const editor = await getEditorProfile()
-  if (!editor) redirect('/dashboard/subjects')
-
+// Endereço antigo: o cadastro agora fica em Cadastros e Atribuições.
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const subject = await db.one<{ id: string; name: string; code: string; color: string; active: boolean }>(
-    'SELECT id, name, code, color, active FROM subjects WHERE id = $1 AND tenant_id = $2',
-    [id, editor.tenant_id],
-  )
-
-  if (!subject) notFound()
-
-  return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h1 className="page-title">Editar Disciplina</h1>
-        <p className="text-slate text-sm mt-1">Altere os dados da disciplina.</p>
-      </div>
-      <SubjectForm initialData={subject} />
-    </div>
-  )
+  redirect(`/dashboard/cadastros?tipo=disciplinas&editar=${id}`)
 }
